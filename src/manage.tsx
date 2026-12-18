@@ -7,6 +7,7 @@ import {
   toast,
   update,
   checkpoint,
+  save,
   snapshot,
   openLesson,
   go,
@@ -236,6 +237,9 @@ export function Manage() {
     if (d.exam) throw Error("Hãy hoàn tất bài thi trước khi nhập.");
     await checkpoint();
     update((_, st) => install(st, pack, replace), true);
+    await save();
+    if (document.body.classList.contains("save-error"))
+      throw Error("Không lưu được. Hãy kiểm tra bộ nhớ.");
     preview(undefined);
     set(false);
     toast("Nạp thành công");

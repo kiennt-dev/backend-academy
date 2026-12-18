@@ -149,28 +149,22 @@ test("offline Python, input, function trace and grading", async ({
   });
   const failures: string[] = [];
   p.on("requestfailed", (req) => failures.push(req.url()));
-  await p.waitForFunction(async () => {
-    const stores = await indexedDB.databases();
-    const name = stores.find((db) =>
-      db.name?.startsWith("backend-academy:"),
-    )?.name;
-    if (!name) return false;
-    return new Promise<boolean>((resolve) => {
-      const db = indexedDB.open(name);
-      db.onsuccess = () => {
-        const req = db.result
-          .transaction("state")
-          .objectStore("state")
-          .get("current");
-        req.onsuccess = () => {
-          db.result.close();
-          resolve(req.result?.lessons?.length === 1);
-        };
-      };
-    });
-  });
+  const url = p.url();
+  await p.close();
   await context.setOffline(true);
+  p = await context.newPage();
+  p.on("requestfailed", (req) => failures.push(req.url()));
+  await p.goto(url);
+  await expect(p.locator("article")).toBeVisible();
   await p.reload();
+  if (!(await p.locator("article").isVisible())) {
+    console.log(
+      "Offline check",
+      p.url(),
+      failures,
+      (await p.locator("body").innerText()).slice(0, 100),
+    );
+  }
   await expect(p.locator("article")).toBeVisible();
   expect(failures).toEqual([]);
   await p.locator(".lab summary").first().click();

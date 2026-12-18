@@ -52,7 +52,8 @@ export function update(fn: (d: Progress, s: State) => void, immediate = false) {
   state = v;
   emit();
   clearTimeout(timer);
-  timer = window.setTimeout(save, immediate ? 0 : 260);
+  if (immediate) void save();
+  else timer = window.setTimeout(save, 260);
 }
 export const write = (k: string, v: string) =>
   update((d) => {
