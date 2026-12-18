@@ -3,6 +3,14 @@ import ast, json, zipfile, hashlib, sys, re, tempfile, subprocess, pathlib, cont
 def execute(code,stdin,task=None,t=None):
     with tempfile.TemporaryDirectory() as temp:
         fn=pathlib.Path(temp,'example.py')
+        if t and t.get("comment"):
+            assert re.search(r"(?m)^\s*#\s*\S",code),"Missing required comment"
+        if t and t.get("substitute"):
+            before,after=t["substitute"]
+            tree=ast.parse(code)
+            for node in ast.walk(tree):
+                if isinstance(node,ast.Constant) and type(node.value) in (int,float) and node.value==before:node.value=after
+            code=ast.unparse(tree)
         fn.write_text(code,encoding='utf8')
         if task and task.get('fn'):
             fn.write_text(code+'\n__out='+task['fn']+'(*'+repr(t['args'])+')\n'+'assert __out == '+repr(t['expected'])+' and type(__out) is type('+repr(t['expected'])+')\n',encoding='utf8')
@@ -34,8 +42,13 @@ def audit(path):
         for q in l['quiz']:
             check(q['id'])
             assert q['answers'] and (not q['options'] or set(q['answers']).issubset(q['options']))
-        for task in l['tasks']:
+        for task in l['tasks']+([l['final']['code']] if 'final' in l else []):
             check(task['id'])
+            if task.get("sheet"):
+                assert not task['tests']
+                for entry in task["sheet"]:
+                    assert entry["label"] and bool(entry.get("accept"))!=bool(entry.get("rubric"))
+                continue
             assert task['tests']
             for t in task['tests']:
                 out,err=execute(task['solution'],t.get('stdin',''),task,t)

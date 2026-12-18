@@ -1,6 +1,6 @@
 # Backend Academy · bàn giao kỹ thuật
 
-Giao diện tiếng Việt có thuật ngữ tiếng Anh. Chỉ nạp một bài PY-03.02 để nghiệm thu web. Chưa biên soạn thêm chương. Không đưa gói riêng vào repo. Không dùng AI, đăng nhập, Supabase, quảng cáo hoặc tên miền trả phí.
+Giao diện tiếng Việt có thuật ngữ tiếng Anh. Bài mẫu và các chương là gói BA1 được nạp riêng trong trình duyệt. Không đưa gói riêng vào repo. Không dùng AI, đăng nhập, Supabase, quảng cáo hoặc tên miền trả phí.
 
 ## Bản đồ mã nguồn
 
@@ -18,7 +18,14 @@ Giao diện tiếng Việt có thuật ngữ tiếng Anh. Chỉ nạp một bài
 | scripts/runtime.mjs, cache.mjs | Đóng gói tài nguyên Python và service worker ngoại tuyến |
 | tests/app.spec.ts | Playwright cho bản build thật, không mô phỏng kết quả Python |
 
-## Bản 1.0.0
+## Bản 1.1.0
+
+- src/motion.ts giữ vận tốc hai đầu vạch khi chuyển tab liên tiếp, đo lại khi đổi bố cục, tắt chuyển động khi có yêu cầu từ người học hoặc hệ điều hành. Cùng src/main.tsx quản lý hiệu ứng thoát của menu và thông báo.
+- src/worksheet.tsx hiển thị phiếu thực hành, phân biệt đáp án tự động và tự đối chiếu. Đổi nội dung sẽ bỏ dấu tự xác nhận. Mục demo trong phần đọc hỗ trợ mô phỏng chia phần dư.
+- src/exam.tsx dùng đề tổng kết đi kèm nếu có. Khi hết giờ, điểm Python dựa vào lần chấm xong gần nhất trong thời hạn. Trường hợp không có đề riêng vẫn dùng ngân hàng quiz.
+- src/backup.ts ghép bài đánh số vào đúng thứ tự. Các mục mới dùng trường tùy chọn trong BA1. Cập nhật ứng dụng trước khi mở gói có phiếu hoặc đề tổng kết. Chi tiết trong AUTHORING.md.
+
+## Nền tảng từ bản 1.0.0
 
 - src/plan.tsx tạo lịch theo quy tắc. Ưu tiên bài thi dở, thẻ đến hạn, kiến thức yếu, bài tiên quyết và thời lượng còn lại. Chỉ xếp nội dung đã có. Cần nạp đủ chương trước khi xem kết quả là đại diện cho cả chương.
 - src/reference.tsx kết hợp tra cứu Việt ngữ với docstring tiếng Anh của Python. src/forms.tsx hỗ trợ câu hỏi, bài tập và ca kiểm thử. Phần nâng cao giữ trình soạn JSON.

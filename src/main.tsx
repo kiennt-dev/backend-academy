@@ -1,3 +1,4 @@
+import { useMotion, usePresence, useTabs } from "./motion";
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -6,7 +7,6 @@ import {
   Settings,
   Upload,
   ChevronDown,
-  PanelLeft,
   Terminal,
   FolderOpen,
   ChevronRight,
@@ -21,7 +21,6 @@ import {
   mark,
   num,
   write,
-  save,
   update,
 } from "./store";
 import { Reader, Exercises } from "./learning";
@@ -53,7 +52,7 @@ function Preferences() {
   const d = useDB().data;
   return (
     <main>
-      <div className="eyebrow">Backend Academy / v1.0.0</div>
+      <div className="eyebrow">Backend Academy / v1.1.0</div>
       <h1>Cài đặt</h1>
       <h3>Trình bày</h3>
       <div className="bar">
@@ -174,33 +173,52 @@ function App() {
     notice = useNotice(),
     all = s.lessons.filter((l) => !l.draft),
     l = all.find((a) => a.id === d.current) ?? all[0];
-  let [hash, set] = useState(location.hash),
+  let [{ hash, direction }, set] = useState({
+      hash: location.hash,
+      direction: "initial",
+    }),
     [menu, toggle] = useState(false),
     [waiting, upgrade] = useState<ServiceWorker>(),
     [auto, theme] = useState(
       matchMedia("(prefers-color-scheme: light)").matches,
     );
   const conflict = useConflict(),
-    navbar = useRef<HTMLElement>(null);
+    motion = useMotion(!!d.marks.reduced);
   const [r, id] = (hash.slice(1) || "hoc").split("/");
+  const header = useTabs(r, motion);
+  const showMenu = usePresence(menu, motion);
+  const message = usePresence(notice, motion);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const drawer = useRef<HTMLDivElement>(null);
+  function show(triggerButton: HTMLButtonElement) {
+    trigger.current = triggerButton;
+    toggle(!menu);
+  }
   useLayoutEffect(() => {
-    document.documentElement.dataset.motion = d.marks.reduced ? "off" : "on";
+    const root = document.documentElement;
+    root.dataset.motion = motion ? "on" : "off";
     document.title =
       (links.find(([k]) => k === r)?.[1] ?? "Học tập") + " · Backend Academy";
-    const root = navbar.current!;
-    function measure() {
-      const active = root.querySelector<HTMLElement>(".current");
-      root.style.setProperty("--left", (active?.offsetLeft ?? 0) + "px");
-      root.style.setProperty("--width", (active?.offsetWidth ?? 0) + "px");
+  }, [motion, r]);
+  useLayoutEffect(() => {
+    if (menu && trigger.current?.matches(":focus-visible")) {
+      const first = drawer.current?.querySelector<HTMLElement>(".current, a");
+      first?.focus({ preventScroll: true });
     }
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(root);
-    return () => observer.disconnect();
-  }, [r, d.marks.reduced, d.text.face]);
+  }, [menu]);
   useEffect(() => {
     let nav = () => {
-        set(location.hash);
+        const next = location.hash;
+        set(({ hash }) => {
+          const order = (value: string) => {
+            const [page, sub] = (value.slice(1) || "hoc").split("/");
+            return 2 * links.findIndex(([k]) => k === page) + (sub ? 1 : 0);
+          };
+          return {
+            hash: next,
+            direction: order(next) < order(hash) ? "back" : "forward",
+          };
+        });
         toggle(false);
         window.scrollTo(0, 0);
       },
@@ -210,8 +228,11 @@ function App() {
           go("tu-dien");
         }
         if (e.key === "Escape") {
-          toggle(false);
-          mark("focus", false);
+          if (trigger.current?.getAttribute("aria-expanded") === "true") {
+            toggle(false);
+            trigger.current.focus({ preventScroll: true });
+          } else if (document.querySelector(".reading.focus"))
+            mark("focus", false);
         }
       };
     let media = matchMedia("(prefers-color-scheme: light)");
@@ -289,27 +310,30 @@ function App() {
   );
   return (
     <>
-      <header>
+      <header ref={header}>
         <button
           className="mobile ghost"
           aria-label="Menu"
-          onClick={() => toggle(!menu)}
+          aria-expanded={menu}
+          aria-controls="links"
+          onClick={(e) => show(e.currentTarget)}
         >
           <Menu />
         </button>
         <a className="logo" href="#tong-quan">
           Backend Academy
         </a>
-        <nav ref={navbar}>{links.slice(0, 6).map(nav)}</nav>
+        <nav aria-label="Điều hướng chính">{links.slice(0, 6).map(nav)}</nav>
         <button
           aria-expanded={menu}
           className={
             "ghost more " +
             (links.slice(6).some(([k]) => k === r) ? "active" : "")
           }
-          onClick={() => toggle(!menu)}
+          aria-controls="links"
+          onClick={(e) => show(e.currentTarget)}
         >
-          Thêm <ChevronDown />
+          <span>Thêm</span> <ChevronDown />
         </button>
         <button
           className="search right"
@@ -325,11 +349,30 @@ function App() {
         <a className="ghost btn" title="Cài đặt" href="#cai-dat">
           <Settings />
         </a>
+        <span className="indicator" aria-hidden="true" />
       </header>
-      {menu && (
-        <>
-          <div className="shade" onClick={() => toggle(false)} />
-          <div className="menu">
+      {showMenu && (
+        <div className={menu ? "popover" : "popover closing"} inert={!menu}>
+          <div
+            aria-hidden="true"
+            className="shade"
+            onClick={() => toggle(false)}
+          />
+          <div
+            className="menu"
+            id="links"
+            ref={drawer}
+            role="navigation"
+            aria-label="Tất cả mục"
+            onBlur={(e) => {
+              if (
+                e.relatedTarget &&
+                !e.currentTarget.contains(e.relatedTarget as Node) &&
+                !header.current?.contains(e.relatedTarget as Node)
+              )
+                toggle(false);
+            }}
+          >
             {links.map(nav)}
             {all.length > 0 && (
               <>
@@ -352,7 +395,7 @@ function App() {
               </>
             )}
           </div>
-        </>
+        </div>
       )}
       <div className="warning">Lỗi lưu cục bộ. Xuất Full Backup ngay.</div>
       {conflict && (
@@ -398,12 +441,21 @@ function App() {
           Đang làm bài · Quay lại phòng thi
         </a>
       )}
-      <div className="page" key={hash} inert={conflict}>
+      <div
+        className="page"
+        data-direction={direction}
+        key={hash}
+        inert={conflict}
+      >
         {pages[r] ?? <Welcome />}
       </div>
-      {notice && (
-        <div className="toast" role="status">
-          {notice}
+      {message && (
+        <div
+          key={String(message)}
+          className={notice ? "toast" : "toast closing"}
+          role="status"
+        >
+          {message}
         </div>
       )}
     </>

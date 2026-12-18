@@ -87,7 +87,16 @@ def run(t=None):
                 if got!=want:result.update(error='So sánh từng dòng print theo thứ tự thực thi. return không tự in kết quả.')
                 return result
             else:
-                exec(compile(code,'main.py','exec'),env)
+                source=code
+                if t and t.get("comment") and not re.search(r"(?m)^\s*#\s*\S",code):
+                    raise AssertionError("Thêm một dòng chú thích độc lập để giải thích phép tính.")
+                if t and t.get("substitute"):
+                    old_number,new_number=t["substitute"]
+                    source=ast.parse(code)
+                    for node in ast.walk(source):
+                        if isinstance(node,ast.Constant) and type(node.value) in (int,float) and node.value==old_number:
+                            node.value=new_number
+                exec(compile(source,'main.py','exec'),env)
             sys.settrace(None)
             if t:
                 task=job['task']

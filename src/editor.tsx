@@ -424,7 +424,11 @@ export function Lab({
           </button>
         )}
       </div>
-      <div aria-live="polite" className="output">
+      <div
+        aria-live="polite"
+        className="output"
+        data-result={result ? "ready" : undefined}
+      >
         {busy || problem}
         {result && (
           <>
@@ -463,6 +467,8 @@ export function Lab({
                             .join(", ") +
                           ")"
                         : "Đầu ra"}
+                      {task.tests[i].substitute &&
+                        " · Thay " + task.tests[i].substitute!.join(" → ")}
                       {task.tests[i].stdin &&
                         " · input " + JSON.stringify(task.tests[i].stdin)}
                     </code>

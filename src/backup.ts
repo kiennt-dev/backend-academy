@@ -161,14 +161,28 @@ export function install(s: State, p: Pack, replace = false) {
   if (p.lessons) {
     const incoming = p.lessons;
     s.previous = s.lessons;
-    s.lessons = library.parse(
-      replace
-        ? incoming
-        : [
-            ...s.lessons.map((l) => incoming.find((a) => a.id === l.id) ?? l),
-            ...incoming.filter((a) => !s.lessons.some((l) => l.id === a.id)),
-          ],
+    const merged = s.lessons.map(
+      (l) => incoming.find((a) => a.id === l.id) ?? l,
     );
+    if (!replace) {
+      // Insert earlier numbered chapters ahead of a later demo while preserving existing custom order.
+      for (const item of incoming) {
+        if (s.lessons.some((a) => a.id === item.id)) continue;
+        const numbered = /^PY-\d{2}\.\d{2}$/;
+        const index =
+          numbered.test(item.id) && !p.data
+            ? merged.findIndex(
+                (a) =>
+                  a.course === item.course &&
+                  numbered.test(a.id) &&
+                  a.id > item.id,
+              )
+            : -1;
+        if (index < 0) merged.push(item);
+        else merged.splice(index, 0, item);
+      }
+    }
+    s.lessons = library.parse(replace ? incoming : merged);
   }
   syncRubrics(s.lessons, s.data);
   if (p.data) {
@@ -181,7 +195,11 @@ export function install(s: State, p: Pack, replace = false) {
     );
     if (input.exam) {
       const ids = new Set(
-        s.lessons.flatMap((l) => [...l.quiz, ...l.tasks].map((q) => q.id)),
+        s.lessons.flatMap((l) =>
+          [...l.quiz, ...l.tasks, ...(l.final ? [l.final.code] : [])].map(
+            (q) => q.id,
+          ),
+        ),
       );
       if (!input.exam.ids.length || input.exam.ids.some((id) => !ids.has(id)))
         throw Error(

@@ -403,13 +403,11 @@ test("backup conflict picker, digest and checkpoint preview", async ({
   await p.goto("/#quan-ly");
   const files = unzipSync(readFileSync(backup));
   files["academy.json"][10] ^= 1;
-  await p
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "broken.zip",
-      mimeType: "application/zip",
-      buffer: Buffer.from(zipSync(files)),
-    });
+  await p.locator("input[type=file]").setInputFiles({
+    name: "broken.zip",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zipSync(files)),
+  });
   await expect(p.getByRole("alert")).toContainText("không khớp");
   await p.locator("input[type=file]").setInputFiles(backup);
   await p.getByText("Giữ tất cả trên máy").click();
@@ -577,4 +575,85 @@ test("upgrades the original IndexedDB layout without losing work", async ({
   await p.waitForTimeout(550);
   await p.reload();
   await expect(p.locator(".cm-content")).toContainText("print(456)");
+});
+
+test("indicator follows interrupted navigation and resizes with the tabs", async ({
+  page: p,
+}) => {
+  await load(p);
+  const active = p.locator("nav .current");
+  const offset = () =>
+    active.evaluate((el) => {
+      const target = el.getBoundingClientRect(),
+        line = document.querySelector(".indicator")!.getBoundingClientRect();
+      return Math.abs(target.x - line.x) + Math.abs(target.right - line.right);
+    });
+  await expect.poll(offset).toBeLessThan(1);
+  await p.locator("nav [href='#on']").click();
+  await p.locator("nav [href='#tap']").click();
+  await expect(p.locator(".page")).toHaveAttribute("data-direction", "back");
+  await expect.poll(offset).toBeLessThan(1);
+  await p.setViewportSize({ width: 1000, height: 880 });
+  await expect.poll(offset).toBeLessThan(1);
+  await p.locator(".more").focus();
+  await p.keyboard.press("Enter");
+  await expect(p.locator(".menu a").first()).toBeFocused();
+  await p.keyboard.press("Escape");
+  await expect(p.locator(".more")).toBeFocused();
+  await expect(p.locator(".menu")).toHaveCount(0);
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await p.locator("nav [href='#thi']").click();
+  await expect(p.locator("main")).toHaveCSS("animation-name", "none");
+  await expect.poll(offset).toBeLessThan(1);
+  await p.setViewportSize({ width: 360, height: 820 });
+  await p.locator("button.mobile").click();
+  await p.locator(".menu a[href='#on']").click();
+  await expect(p.locator(".flash")).toBeVisible();
+  await expect(p.locator(".menu")).toHaveCount(0);
+});
+test("worksheet, chapter paper and alternate Python test inputs", async ({
+  page: p,
+}) => {
+  const sheet = [
+    { label: "One", accept: ["1"] },
+    { label: "Explain", rubric: "I verified the result" },
+  ];
+  const code = {
+    ...fixture.tasks[0],
+    id: "KT-test",
+    fn: undefined,
+    starter: "print(4 + 1)",
+    solution: "print(4 + 1)",
+    tests: [{ expected: "5" }, { expected: "6", substitute: [4, 5] }],
+  };
+  await load(
+    p,
+    pack([
+      {
+        ...fixture,
+        tasks: [{ ...fixture.tasks[0], tests: [], sheet }],
+        final: { minutes: 12, code, sheet },
+      },
+    ]),
+  );
+  await p.goto("/#tap/T-1");
+  const fill = async () => {
+    await p.locator(".fields textarea").nth(0).fill("1");
+    await p.locator(".fields textarea").nth(1).fill("Explanation");
+    await p.locator(".fields input").check();
+  };
+  await fill();
+  await p.getByText("Nộp bài", { exact: true }).click();
+  await expect(p.locator(".answer-check")).toContainText("Đạt 2 / 2");
+  await p.goto("/#thi");
+  await p.getByText("Kiểm tra chương", { exact: true }).click();
+  await fill();
+  await p.locator(".cm-content").fill("print(5)");
+  await p.getByText("Nộp bài", { exact: true }).click();
+  await expect(p.locator(".output")).toContainText("Đạt 1 / 2");
+  await p.locator(".cm-content").fill(code.solution);
+  await p.getByText("Nộp bài", { exact: true }).click();
+  await expect(p.locator(".output")).toContainText("Đạt 2 / 2");
+  await p.getByText("Hoàn tất", { exact: true }).click();
+  await expect(p.locator(".assessment h2")).toContainText("100%");
 });

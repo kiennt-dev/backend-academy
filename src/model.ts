@@ -12,23 +12,48 @@ const test = z.object({
   expected: z.union([z.string(), z.number(), z.boolean(), z.null()]),
   stdout: z.string().optional(),
   stdin: z.string().default(""),
+  substitute: z.tuple([z.number(), z.number()]).optional(),
+  comment: z.boolean().optional(),
 });
-const task = z.object({
-  id,
-  title: txt,
-  level: z.number().int().min(1).max(5),
-  required: z.boolean(),
-  prompt: txt,
-  starter: z.string(),
-  predict: z.boolean().optional(),
-  hints: lines.min(1),
-  solution: txt,
-  why: txt,
-  fn: safe.optional(),
-  pure: z.boolean().default(false),
-  helper: safe.optional(),
-  tests: z.array(test).min(1),
-});
+const worksheet = z
+  .array(
+    z
+      .object({
+        label: txt,
+        accept: lines.min(1).optional(),
+        rubric: txt.optional(),
+        explain: txt.optional(),
+        exact: z.boolean().optional(),
+      })
+      .refine(
+        (x) => !!x.accept !== !!x.rubric,
+        "Mỗi ô cần đáp án hoặc tiêu chí tự chấm",
+      ),
+  )
+  .min(1)
+  .max(40);
+const task = z
+  .object({
+    id,
+    title: txt,
+    level: z.number().int().min(1).max(5),
+    required: z.boolean(),
+    prompt: txt,
+    starter: z.string(),
+    predict: z.boolean().optional(),
+    hints: lines.min(1),
+    solution: txt,
+    why: txt,
+    fn: safe.optional(),
+    pure: z.boolean().default(false),
+    helper: safe.optional(),
+    tests: z.array(test).max(100),
+    sheet: worksheet.optional(),
+  })
+  .refine(
+    (t) => (t.sheet ? !t.tests.length : t.tests.length > 0),
+    "Chọn phiếu trả lời hoặc bộ kiểm thử Python",
+  );
 const question = z
   .object({
     id,
@@ -51,6 +76,7 @@ const card = z.object({ front: txt, back: txt });
 const section = z.object({
   title: txt,
   body: txt,
+  demo: z.literal("split").optional(),
   code: z.string().optional(),
   example: id.optional(),
   stdin: z.string().optional(),
@@ -76,6 +102,13 @@ export const lesson = z
     goals: lines.min(1),
     sections: z.array(section).min(1),
     tasks: z.array(task),
+    final: z
+      .object({
+        minutes: z.number().int().min(1).max(180),
+        code: task.refine((t) => !t.sheet),
+        sheet: worksheet,
+      })
+      .optional(),
     quiz: z.array(question),
     cards: z.array(card),
     terms: z.array(card),
@@ -117,11 +150,23 @@ export const library = z.array(lesson).superRefine((ls, c) => {
     pending.delete(k);
   }
   nodes.forEach((_, k) => visit(k));
+  const finals = new Set<string>();
+  for (const l of ls)
+    if (l.final && !l.draft) {
+      const k = chapterKey(l);
+      if (finals.has(k))
+        c.addIssue({
+          code: "custom",
+          message: "Mỗi chương chỉ có một đề tổng kết",
+        });
+      finals.add(k);
+    }
   let ids = new Set<string>();
   for (let l of ls)
     for (let k of [
       l.id,
       ...l.tasks.map((t) => t.id),
+      ...(l.final ? [l.final.code.id] : []),
       ...l.quiz.map((q) => q.id),
       ...l.sections.flatMap((s) => (s.example ? [s.example] : [])),
     ]) {
@@ -130,6 +175,7 @@ export const library = z.array(lesson).superRefine((ls, c) => {
     }
 });
 export type Lesson = z.infer<typeof lesson>;
+export type Worksheet = z.infer<typeof worksheet>;
 export type Task = Lesson["tasks"][number];
 export type Q = Lesson["quiz"][number];
 export type Card = z.infer<typeof card>;
@@ -298,6 +344,7 @@ export function syncRubrics(ls: Lesson[], d: Progress, trustLegacy = true) {
         t.pure,
         t.tests,
         prediction(t) ? t.starter : null,
+        ...(t.sheet ? [t.sheet] : []),
       ]);
     }
     if (
@@ -329,6 +376,9 @@ export function syncRubrics(ls: Lesson[], d: Progress, trustLegacy = true) {
   for (const [k, ids] of chapters)
     check(
       k,
-      ids.sort().map((id) => [id, d.rubrics["quiz" + id]]),
+      ids.sort().map((id) => {
+        const final = ls.find((l) => l.id === id)?.final;
+        return [id, d.rubrics["quiz" + id], ...(final ? [final] : [])];
+      }),
     );
 }

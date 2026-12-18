@@ -1,8 +1,17 @@
+import { WrittenTask, SplitMoney } from "./worksheet";
 import { Term } from "./terms";
 import { useState, useEffect } from "react";
 import Markdown from "react-markdown";
 import { Bookmark, ArrowRight, Maximize, NotebookPen } from "lucide-react";
-import { Lesson, Task, passed, complete, norm, prediction } from "./model";
+import {
+  Lesson,
+  Task,
+  passed,
+  complete,
+  norm,
+  prediction,
+  chapterDone,
+} from "./model";
 import {
   go,
   mark,
@@ -19,7 +28,12 @@ export function MD({ children }: { children: string }) {
   return (
     <Markdown
       components={{
-        code: ({ children }) => <Term value={String(children)} />,
+        code: ({ children }) =>
+          String(children).includes("\n") ? (
+            <code>{children}</code>
+          ) : (
+            <Term value={String(children)} />
+          ),
         img: () => null,
         a: ({ href, children }) =>
           href?.startsWith("https://") ? (
@@ -205,7 +219,9 @@ export function Reader({ l, all }: { l: Lesson; all: Lesson[] }) {
         {l.sections.map((s, j) => (
           <section key={j} id={"s" + j}>
             <h2>{s.title}</h2>
+            {s.example && <small>{s.example}</small>}
             <MD>{s.body}</MD>
+            {s.demo === "split" && <SplitMoney />}
             {s.image && <img src={s.image} alt={s.title} />}
             {s.video && (
               <a href={s.video} target="_blank" rel="noreferrer">
@@ -235,7 +251,7 @@ export function Reader({ l, all }: { l: Lesson; all: Lesson[] }) {
             {s.expected !== undefined && (
               <details>
                 <summary>Đối chiếu kết quả dự kiến</summary>
-                <pre>{s.expected}</pre>
+                <pre>{s.expected || "Không có dòng nào được in."}</pre>
               </details>
             )}
             {s.after && <MD>{s.after}</MD>}
@@ -290,10 +306,16 @@ export function Reader({ l, all }: { l: Lesson; all: Lesson[] }) {
           {prev && (
             <button onClick={() => openLesson(prev.id)}>← {prev.title}</button>
           )}
-          {next && (
-            <button className="right" onClick={() => openLesson(next.id)}>
-              {next.title} →
+          {l.final && !chapterDone(l, all, d) ? (
+            <button className="right" onClick={() => go("thi")}>
+              Kiểm tra chương · {l.final.code.id} →
             </button>
+          ) : (
+            next && (
+              <button className="right" onClick={() => openLesson(next.id)}>
+                {next.title} →
+              </button>
+            )
           )}
         </div>
       </article>
@@ -459,9 +481,11 @@ function Exercise({ t }: { t: Task }) {
             <button onClick={() => mark("fav" + t.id)}>
               {d.marks["fav" + t.id] ? "Bỏ yêu thích" : "Yêu thích"}
             </button>
-            <button onClick={() => download(t.id + ".py", t.starter)}>
-              Tải đề .py
-            </button>
+            {!t.sheet && (
+              <button onClick={() => download(t.id + ".py", t.starter)}>
+                Tải đề .py
+              </button>
+            )}
           </div>
           {!d.marks.blind && (
             <>
@@ -475,7 +499,7 @@ function Exercise({ t }: { t: Task }) {
               <details>
                 <summary>Xem lời giải</summary>
                 <MD>{t.why}</MD>
-                <pre>{t.solution}</pre>
+                {t.sheet ? <MD>{t.solution}</MD> : <pre>{t.solution}</pre>}
               </details>
             </>
           )}
@@ -484,7 +508,16 @@ function Exercise({ t }: { t: Task }) {
             <Notes id={t.id} />
           </details>
         </div>
-        <Lab id={t.id} starter={t.starter} task={t} stdin={t.tests[0].stdin} />
+        {t.sheet ? (
+          <WrittenTask task={t} />
+        ) : (
+          <Lab
+            id={t.id}
+            starter={t.starter}
+            task={t}
+            stdin={t.tests[0].stdin}
+          />
+        )}
       </div>
     </main>
   );

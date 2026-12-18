@@ -178,25 +178,30 @@ export function Forms({
             {t.id} · {t.title}
           </summary>
           <div className="pair">
-            {(["id", "title", "fn", "helper"] as const).map((k, j) => (
-              <label key={k}>
-                {
-                  ["Mã bài tập", "Tên bài tập", "Hàm cần kiểm tra", "Hàm phụ"][
-                    j
-                  ]
-                }
-                <input
-                  value={t[k] ?? ""}
-                  onChange={(e) =>
-                    task(i, {
-                      [k]:
-                        e.target.value ||
-                        (["fn", "helper"].includes(k) ? undefined : ""),
-                    })
+            {(["id", "title", "fn", "helper"] as const).map((k, j) =>
+              t.sheet && j > 1 ? null : (
+                <label key={k}>
+                  {
+                    [
+                      "Mã bài tập",
+                      "Tên bài tập",
+                      "Hàm cần kiểm tra",
+                      "Hàm phụ",
+                    ][j]
                   }
-                />
-              </label>
-            ))}
+                  <input
+                    value={t[k] ?? ""}
+                    onChange={(e) =>
+                      task(i, {
+                        [k]:
+                          e.target.value ||
+                          (["fn", "helper"].includes(k) ? undefined : ""),
+                      })
+                    }
+                  />
+                </label>
+              ),
+            )}
           </div>
           <div className="bar">
             <label>
@@ -210,27 +215,38 @@ export function Forms({
                 ))}
               </select>
             </label>
-            {(["required", "pure", "predict"] as const).map((k, j) => (
-              <label key={k}>
-                <input
-                  type="checkbox"
-                  checked={!!t[k]}
-                  onChange={(e) => task(i, { [k]: e.target.checked })}
-                />
-                {["Bắt buộc", "Không in", "Dự đoán output"][j]}
-              </label>
-            ))}
+            {(["required", "pure", "predict"] as const).map((k, j) =>
+              t.sheet && k !== "required" ? null : (
+                <label key={k}>
+                  <input
+                    type="checkbox"
+                    checked={!!t[k]}
+                    onChange={(e) => task(i, { [k]: e.target.checked })}
+                  />
+                  {["Bắt buộc", "Không in", "Dự đoán output"][j]}
+                </label>
+              ),
+            )}
           </div>
-          {(["prompt", "starter", "solution", "why"] as const).map((k, j) => (
-            <label key={k}>
-              {["Đề bài", "Mã ban đầu", "Lời giải Python", "Phân tích"][j]}
-              <textarea
-                rows={4}
-                value={t[k]}
-                onChange={(e) => task(i, { [k]: e.target.value })}
-              />
-            </label>
-          ))}
+          {(["prompt", "starter", "solution", "why"] as const).map((k, j) =>
+            t.sheet && k === "starter" ? null : (
+              <label key={k}>
+                {
+                  [
+                    "Đề bài",
+                    "Mã ban đầu",
+                    t.sheet ? "Lời giải" : "Lời giải Python",
+                    "Phân tích",
+                  ][j]
+                }
+                <textarea
+                  rows={4}
+                  value={t[k]}
+                  onChange={(e) => task(i, { [k]: e.target.value })}
+                />
+              </label>
+            ),
+          )}
           <label>
             Gợi ý · mỗi dòng một gợi ý
             <textarea
@@ -238,6 +254,20 @@ export function Forms({
               onChange={(e) => task(i, { hints: lines(e.target.value) })}
             />
           </label>
+          {t.sheet && (
+            <div className="panel">
+              <b>Phiếu thực hành · {t.sheet.length} mục</b>
+              <p>
+                Chọn JSON nâng cao để sửa các ô và tiêu chí trong trường sheet.
+              </p>
+              {t.sheet.map((f, j) => (
+                <p key={j}>
+                  {j + 1}. {f.label} ·{" "}
+                  {f.rubric ? "Tự đối chiếu" : "Chấm tự động"}
+                </p>
+              ))}
+            </div>
+          )}
           {t.tests.map((test, n) => {
             const patch = (p: Partial<typeof test>) =>
               task(i, {
@@ -291,15 +321,20 @@ export function Forms({
             );
           })}
           <div className="bar">
-            <button
-              onClick={() =>
-                task(i, {
-                  tests: [...t.tests, { args: [], expected: null, stdin: "" }],
-                })
-              }
-            >
-              + Thêm ca
-            </button>
+            {!t.sheet && (
+              <button
+                onClick={() =>
+                  task(i, {
+                    tests: [
+                      ...t.tests,
+                      { args: [], expected: null, stdin: "" },
+                    ],
+                  })
+                }
+              >
+                + Thêm ca
+              </button>
+            )}
             <button
               onClick={() =>
                 change({ tasks: a.tasks.filter((_, j) => i !== j) })

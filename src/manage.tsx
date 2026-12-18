@@ -67,6 +67,7 @@ function Composer({ item, close }: { item: Lesson; close: () => void }) {
         cards: item.cards,
         terms: item.terms,
         project: item.project,
+        final: item.final,
       }),
     ),
     [error, err] = useState("");

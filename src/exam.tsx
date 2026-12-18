@@ -1,3 +1,4 @@
+import { Fields, checkSheet } from "./worksheet";
 import { Lab } from "./editor";
 import { MD } from "./learning";
 import { useState, useEffect, useRef } from "react";
@@ -98,10 +99,20 @@ export function Exams({
       e?.ids
         .map((k) => pool.find((q) => q.id === k))
         .filter((q): q is Q => !!q) ?? [];
-  let coding = all.flatMap((x) => x.tasks).find((t) => e?.ids[0] === t.id);
+  const final = all.find((x) => sameChapter(x, l) && x.final)?.final;
+  const paper = e
+    ? all.find((x) => x.final?.code.id === e.ids[0])?.final
+    : undefined;
+  const coding =
+    paper?.code ??
+    all.flatMap((x) => x.tasks).find((t) => e?.ids[0] === t.id && !t.sheet);
+  const practice = l.tasks.filter((t) => !t.sheet);
   const locks = useRef(false);
   function start(kind: string) {
-    let ids = buildExam(kind, l, all, d, random).map((q) => q.id);
+    const special = kind === types[1] ? final : undefined;
+    let ids = special
+      ? [special.code.id]
+      : buildExam(kind, l, all, d, random).map((q) => q.id);
     if (!ids.length) return toast("Chưa có câu phù hợp.");
     locks.current = false;
     update((p) => {
@@ -116,7 +127,9 @@ export function Exams({
               ? l.course + " / " + l.chapter
               : l.course),
         ids,
-        until: Date.now() + (kind === types[5] ? 5 : minutes) * 60000,
+        until:
+          Date.now() +
+          (special?.minutes ?? (kind === types[5] ? 5 : minutes)) * 60000,
         start: Date.now(),
       };
     }, true);
@@ -173,7 +186,21 @@ export function Exams({
           coding.title,
           last?.code || "Chưa gửi bài trước khi hết giờ",
           last?.detail || "",
+          ...(paper ? ["Mã tham khảo", coding.solution, coding.why] : []),
         ];
+        if (paper) {
+          const sheet = checkSheet(paper.sheet, "exam-" + e.start, p);
+          const total = sheet.right + Number(score === 100);
+          score = Math.floor((100 * total) / (paper.sheet.length + 1));
+          details = [
+            total +
+              "/" +
+              (paper.sheet.length + 1) +
+              " điểm · gồm phần tự đối chiếu",
+            ...sheet.details,
+            ...details,
+          ];
+        }
       }
       if (!coding) {
         const topics = Array.from(new Set(questions.map((q) => q.topic))).map(
@@ -244,6 +271,22 @@ export function Exams({
         </div>
         {coding && (
           <>
+            {paper && (
+              <>
+                <h2>
+                  {coding.id} · {paper.minutes} phút
+                </h2>
+                <p>
+                  Mỗi ô và bài Python tính một điểm. Các mục tự đánh giá cần có
+                  bài làm và dấu xác nhận. Đồng hồ tiếp tục chạy nếu đổi tab.
+                </p>
+                <Fields
+                  fields={paper.sheet}
+                  id={"exam-" + e.start}
+                  until={e.until}
+                />
+              </>
+            )}
             <h2>{coding.title}</h2>
             <MD>{coding.prompt}</MD>
             <p>
@@ -320,7 +363,7 @@ export function Exams({
       <div className="eyebrow">Đánh giá / {l.id}</div>
       <h1>Phòng thi</h1>
       {review && d.history[review] && (
-        <section className="panel">
+        <section className="panel assessment">
           <h2>
             {d.history[review][0].score}% ·{" "}
             {d.history[review][0].score >= 80 ? "Đạt" : "Cần ôn lại"}
@@ -391,34 +434,42 @@ export function Exams({
                       "Ưu tiên câu cơ bản",
                       "Ưu tiên câu nâng cao",
                     ][i]}
-            {" · " + buildExam(x, l, all, d, false).length + " câu"}
+            {i === 1 && final
+              ? " · " +
+                final.code.id +
+                " · " +
+                final.minutes +
+                " phút · lý thuyết và thực hành"
+              : " · " + buildExam(x, l, all, d, false).length + " câu"}
           </small>
           <span className="right">Bắt đầu →</span>
         </button>
       ))}
-      <button
-        className="listitem"
-        onClick={() => {
-          const t = l.tasks[Math.floor(Math.random() * l.tasks.length)];
-          locks.current = false;
-          const start = Date.now();
-          update((p) => {
-            p.answers = {};
-            p.exam = {
-              start,
-              until: start + minutes * 60000,
-              kind: "Lập trình · " + t.id,
-              ids: [t.id],
-            };
-          }, true);
-          tick(start);
-          window.scrollTo(0, 0);
-        }}
-      >
-        <b>Thi lập trình</b>
-        <small>Một bài ngẫu nhiên trong {l.id}</small>
-        <span className="right">Bắt đầu →</span>
-      </button>
+      {practice.length > 0 && (
+        <button
+          className="listitem"
+          onClick={() => {
+            const t = practice[Math.floor(Math.random() * practice.length)];
+            locks.current = false;
+            const start = Date.now();
+            update((p) => {
+              p.answers = {};
+              p.exam = {
+                start,
+                until: start + minutes * 60000,
+                kind: "Lập trình · " + t.id,
+                ids: [t.id],
+              };
+            }, true);
+            tick(start);
+            window.scrollTo(0, 0);
+          }}
+        >
+          <b>Thi lập trình</b>
+          <small>Một bài ngẫu nhiên trong {l.id}</small>
+          <span className="right">Bắt đầu →</span>
+        </button>
+      )}
       <details>
         <summary>Phỏng vấn thử · tự đánh giá</summary>
         <p>
@@ -526,7 +577,7 @@ export function Review({ all }: { all: Lesson[] }) {
           <h2>{c.front}</h2>
           {flip ? (
             <>
-              <p>{c.back}</p>
+              <p className="flash-answer">{c.back}</p>
               <div className="bar">
                 <button onClick={() => grade(false)}>Chưa nhớ · 10 phút</button>
                 <button className="primary" onClick={() => grade(true)}>

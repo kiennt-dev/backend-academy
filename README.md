@@ -1,10 +1,17 @@
 # backend-academy
 
-[Mở Backend Academy 1.0.0](https://kiennt-dev.github.io/backend-academy/)
+[Mở Backend Academy 1.1.0](https://kiennt-dev.github.io/backend-academy/)
 
-## Cập nhật từ 0.9
+## Cập nhật lên 1.1.0
 
-Xuất Full Backup và kiểm tra tệp trong thư mục tải xuống. Đóng tab cũ, mở lại cùng địa chỉ và chọn **Có bản mới · Cập nhật** nếu hiện. Vào Cài đặt để xem số phiên bản và tùy chọn giảm chuyển động. Web đọc dữ liệu cũ tự động trong cùng hồ sơ trình duyệt. Nếu đã có giáo trình thì không cần nhập lại. Bài dự đoán cũ cần làm lại vì bản 1.0 chấm cả câu trả lời. Các lần nộp cũ vẫn có trong lịch sử.
+Xuất Full Backup và kiểm tra tệp trong thư mục tải xuống. Đóng tab cũ, mở lại cùng địa chỉ và chọn **Có bản mới · Cập nhật** nếu hiện. Vào Cài đặt để xem số phiên bản và tùy chọn giảm chuyển động. Web đọc dữ liệu cũ tự động trong cùng hồ sơ trình duyệt. Nếu đã có giáo trình thì không cần nhập lại. Nếu đang ở 0.9, cần làm lại bài dự đoán vì từ bản 1.0 hệ thống chấm cả câu trả lời. Các lần nộp cũ vẫn có trong lịch sử.
+
+- **Chuyển động** giữ nguyên thanh điều hướng tối và vạch vàng. Vạch trượt theo tab, đổi hướng ngay khi bấm nhanh. Để tắt hiệu ứng, bật **Cài đặt → Giảm chuyển động** hoặc tùy chọn tương ứng của hệ điều hành.
+- **Nạp chương** sau khi đã thấy v1.1.0 trong Cài đặt. Chọn **Quản lý & backup → Nạp ZIP**, kiểm tra danh sách rồi **Xác nhận nạp**. Giữ chế độ ghép mặc định. Chương mới có thể học cùng bài mẫu đã nạp.
+- **Phiếu thực hành** chấm câu có đáp án cố định. Với thao tác trên máy và lập luận mở, hãy thực hiện, nhập kết quả và tự đối chiếu theo từng tiêu chí. Web không kiểm tra được máy thật.
+- **Đề tổng kết** có thời gian riêng nếu gói cung cấp. Mỗi ô và bài Python tính một điểm. Bấm **Nộp bài** trong trình soạn mã để chấm Python trước khi **Hoàn tất** bài thi.
+
+## Học và luyện tập
 
 - **Tổng quan** gợi ý việc tiếp theo và lên lịch 7 ngày theo mục tiêu. Điền vào ngày trống giữ lại nhiệm vụ đã nhập.
 - **Bài tập** nhận xét từng ca kiểm thử. Nộp ít nhất một lần để so sánh với lời giải khi tắt Tự giải. Với bài dự đoán, giữ nguyên mã và điền từng dòng in ra cho từng ca. **Từng bước** phát lại lần chạy và cho chọn dòng dừng.
@@ -17,15 +24,15 @@ Xuất Full Backup và kiểm tra tệp trong thư mục tải xuống. Đóng t
 
 ## Mở bản đã dựng
 
-1. Giải nén Backend-Academy-Run.zip vào thư mục riêng. Giữ PY-03.02.zip ở ngoài, không giải nén bài học.
+1. Giải nén Backend-Academy-Run-1.1.0.zip vào thư mục riêng. Giữ nguyên các tệp ZIP học liệu ở ngoài.
 2. Trên Windows, mở Start.cmd. Trình khởi chạy thử Python trên Windows trước, rồi thử python3 trong WSL. Nếu trình duyệt không tự mở, vào http://127.0.0.1:8360/ . Giữ cửa sổ lệnh đến khi học xong. Có thể chạy trực tiếp trong Ubuntu bằng lệnh dưới đây tại thư mục có Start.cmd.
 
 ```sh
 python3 scripts/start.py
 ```
 
-3. Vào **Nạp bài hoặc khôi phục → Nạp ZIP**. Chọn PY-03.02.zip, để trống mật khẩu, kiểm tra tiêu đề rồi chọn **Xác nhận nạp**. Chỉ cần làm một lần trong cùng trình duyệt, hồ sơ, địa chỉ và đường dẫn.
-4. Bấm **Chạy thử** hoặc Ctrl+Enter. Dùng **Từng bước** để xem biến và lời gọi. Với input(), nhập trước từng dòng trong ô Dữ liệu. Xem đáp án sau khi dự đoán. Ví dụ 06–08 cố tình có lỗi.
+3. Vào **Nạp bài hoặc khôi phục → Nạp ZIP**. Chọn gói chương hoặc bài mẫu, để trống mật khẩu, kiểm tra tiêu đề rồi chọn **Xác nhận nạp**. Chỉ cần làm một lần trong cùng trình duyệt, hồ sơ, địa chỉ và đường dẫn.
+4. Bấm **Chạy thử** hoặc Ctrl+Enter. Dùng **Từng bước** để xem biến và lời gọi. Với input(), nhập trước từng dòng trong ô Dữ liệu. Xem đáp án sau khi dự đoán. Trong bài mẫu PY-03.02, ví dụ 06–08 cố tình có lỗi.
 5. Làm bài tập và bấm **Nộp bài** để chấm. Chọn **Kiểm tra → Quiz bài học**. Để hoàn thành bài, đánh dấu đã đọc ở cuối bài, hoàn thành bài bắt buộc và đạt ít nhất 80% quiz. Kiểm tra chương tính điểm riêng. Các chế độ thi chung dùng dữ liệu hiện có nên chưa thể đánh giá cả khóa chỉ với một bài.
 6. Vào biểu tượng thư mục ở góc phải, chọn **Full Backup**. Kiểm tra tệp đã tải, cất ở ổ khác. Có thể nhập mật khẩu trước khi xuất. Muốn khôi phục bản mã hóa, nhập mật khẩu trước khi chọn tệp. Mất mật khẩu thì không thể giải mã.
 
@@ -33,7 +40,7 @@ Trên điện thoại, dùng menu góc trái. Ctrl+K để tìm có hoặc khôn
 
 ## Lưu và khôi phục
 
-- Cùng một máy nhưng mở địa chỉ khác, chuyển sang GitHub Pages hoặc dùng hồ sơ trình duyệt khác thì cần chuyển bằng Full Backup. Không tự đồng bộ. Đừng dùng cửa sổ riêng tư để lưu lâu dài. Khi tab khác đã lưu, bản 1.0 dừng ghi tại tab cũ. Nếu có chỉnh sửa riêng, xuất ZIP của tab cũ trước khi tải lại rồi chọn nội dung cần ghép.
+- Cùng một máy nhưng mở địa chỉ khác, chuyển sang GitHub Pages hoặc dùng hồ sơ trình duyệt khác thì cần chuyển bằng Full Backup. Không tự đồng bộ. Đừng dùng cửa sổ riêng tư để lưu lâu dài. Khi tab khác đã lưu, ứng dụng dừng ghi tại tab cũ. Nếu có chỉnh sửa riêng, xuất ZIP của tab cũ trước khi tải lại rồi chọn nội dung cần ghép.
 - Mặc định nhập gói sẽ ghép theo ID, cho chọn bản giữ lại khi ghi chú hoặc tệp trùng, giữ điểm cao, gộp lịch sử theo thời gian. Để khôi phục chính xác một bản sao có cả cài đặt và kỳ thi dở, chọn ghi đè khi dùng Full Backup. Kiểm tra bản sao trước khi ghi đè.
 - Giữ 5 mốc gần nhất trên máy, gồm mốc thủ công và mốc trước các thao tác nhập, sửa, xóa. Luôn có thêm ZIP ngoài trình duyệt. Nhắc sao lưu hiển thị ở Tổng quan.
 - Mật khẩu mã hóa file xuất, không khóa dữ liệu trình duyệt. Bất kỳ ai dùng chung hồ sơ máy cũng có thể mở web. Không đăng file backup, khóa, dữ liệu học hay giáo trình lên GitHub.

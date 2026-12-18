@@ -34,7 +34,7 @@ Lệnh kiểm tra chạy Python trên máy. Chỉ chạy với học liệu do b
 
 Mỗi test chứa args là mảng số, chuỗi, boolean hoặc null, expected là giá trị mong đợi. Có thể chỉ định stdin, stdout. Nếu có fn, chương trình chạy trước rồi hàm được gọi thêm với args. Nếu bỏ fn, expected là chuỗi output bỏ ký tự xuống dòng cuối. pure yêu cầu không in. helper kiểm tra hàm phụ có tên trong mã của hàm chính. Các quy tắc này không chứng minh được thuật toán đúng với mọi đầu vào. Tránh số thực cần sai số, đối tượng phức tạp và test phụ thuộc mạng. Dữ liệu gói chưa giải nén tối đa 64 MB. Không nhúng video nặng vào file.
 
-ID toàn thư viện phải duy nhất, 1–65 ký tự Latin hoặc số, có thể dùng dấu chấm, gạch nối, gạch dưới sau ký tự đầu. Không tái sử dụng mã cũ cho bài khác. Tiến độ bám theo mã. Sau khi thay đổi đáp án làm thay đổi tiêu chí chấm, bản 1.0 giữ lịch sử và yêu cầu làm lại phần có tiêu chí mới.
+ID toàn thư viện phải duy nhất, 1–65 ký tự Latin hoặc số, có thể dùng dấu chấm, gạch nối, gạch dưới sau ký tự đầu. Không tái sử dụng mã cũ cho bài khác. Tiến độ bám theo mã. Sau khi thay đổi đáp án làm thay đổi tiêu chí chấm, ứng dụng giữ lịch sử và yêu cầu làm lại phần có tiêu chí mới.
 
 ## Checklist 24 tiêu chí trước khi xuất bản
 
@@ -82,3 +82,23 @@ Trong một mục bổ sung, có thể thêm mảng sections, tasks, terms, card
 - Bài dự đoán bật predict, khai báo fn và đúng một lời gọi trực tiếp hàm này trong starter. Mỗi ca thay các đối số vị trí bằng args và đối chiếu các dòng in ra với dự đoán. Dùng ví dụ có output khác rỗng. Bản cũ có tiêu đề hoặc đề chứa “dự đoán”, có fn và starter trùng solution sẽ tự bật tính năng này.
 - Dự án dùng tests dạng mã Python, import lời giải từ main.py và dùng assert tại cấp mô-đun hoặc hàm test_ không tham số. Tránh gọi lại hàm test_ thủ công. Bộ chấm yêu cầu chạy ít nhất một dòng assert, dừng ở ngoại lệ đầu tiên. Không dùng fixture của pytest.
 - Nạp thử gói trên bản sao dữ liệu trước khi thay đổi nhiều bài. Không dùng chu trình trong requires. Khi nạp bản cập nhật, người học giữ ghi chú, mã và lịch sử theo ID. Đổi quiz có thể yêu cầu thi lại cả chương.
+
+## Phiếu thực hành và đề tổng kết từ 1.1.0
+
+Giữ các trường bắt buộc của bài tập. Để tạo phiếu, đặt `starter` là chuỗi rỗng, `tests` là mảng rỗng và thêm `sheet` trong JSON nâng cao. Mỗi phiếu có 1–40 mục. Mỗi mục có `label` và đúng một trường chấm. Dùng `accept` cho các câu trả lời được chấp nhận hoặc `rubric` cho tiêu chí tự đối chiếu. Thêm `explain` nếu cần giải thích sau khi nộp.
+
+```json
+{
+  "sheet": [
+    {"label": "Kết quả của 4 + 5", "accept": ["9"], "exact": true},
+    {"label": "Ghi cách kiểm tra", "rubric": "Đã thử lại với hai số khác và ghi rõ kết quả."}
+  ]
+}
+```
+
+Mặc định bộ chấm bỏ khoảng trắng thừa và không phân biệt hoa thường. Dùng `exact` để giữ hoa thường và khoảng trắng bên trong. Cả hai cách đều bỏ khoảng trắng ở đầu và cuối câu trả lời.
+
+- Mỗi chương có tối đa một trường `final`, nên đặt ở bài cuối. Khai báo `minutes` từ 1–180, `sheet` và `code` là một bài tập Python có ID riêng. Mỗi mục và bài code trị giá một điểm. Cần qua toàn bộ ca để lấy điểm code.
+- Ca Python có thể dùng `substitute` là cặp số gốc và số thay thế để thử một dữ kiện khác trong mã nguồn. Dùng `comment` khi yêu cầu một dòng chú thích riêng. Thử cả lời giải đúng và cách in cứng kết quả.
+- Đặt `demo` bằng `"split"` trong một mục đọc để nhúng mô phỏng chia đều và phát phần dư.
+- Kiểm tra bằng phiên bản 1.1.0 trở lên, cả khi nạp mới và ghép với nội dung cũ. Mở đề và kiểm tra thao tác hết giờ, nộp mã, chấm điểm và xuất lại Full Backup.
