@@ -380,6 +380,7 @@ test("two tabs protect the latest save", async ({ page: p, context }) => {
   const q = await context.newPage();
   await q.goto("/#so");
   await expect(q.locator("main h1")).toContainText("Sổ tay");
+  await expect(q.locator(".conflict")).toHaveCount(0);
   await p.locator("textarea").first().fill("Ghi chú mới từ tab 1");
   await expect(q.locator(".conflict")).toBeVisible();
   await q.getByText("Tải lại dữ liệu").click();

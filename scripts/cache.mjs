@@ -11,7 +11,7 @@ const name = prefix + '${Date.now()}';
 const assets = new Set(${JSON.stringify(files)}.map(file => new URL(file, scope).href));
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(name).then(cache => cache.addAll([...assets])));
+  event.waitUntil(caches.open(name).then(cache => cache.addAll([...assets].map(url => new Request(url, { cache: 'reload' })))));
 });
 self.addEventListener('message', event => {
   if (event.data === 'upgrade') self.skipWaiting();

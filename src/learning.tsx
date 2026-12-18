@@ -62,17 +62,16 @@ export function Reader({ l, all }: { l: Lesson; all: Lesson[] }) {
   const [at, select] = useState(0),
     [percent, bar] = useState(0);
   const jump = (i: number) =>
-    document
-      .getElementById("s" + i)
-      ?.scrollIntoView({
-        behavior:
-          d.marks.reduced ||
-          matchMedia("(prefers-reduced-motion: reduce)").matches
-            ? "instant"
-            : "smooth",
-      });
+    document.getElementById("s" + i)?.scrollIntoView({
+      behavior:
+        d.marks.reduced ||
+        matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "instant"
+          : "smooth",
+    });
   useEffect(() => {
-    let allow = false,
+    let lastY = d.numbers["scroll" + l.id] ?? 0,
+      allow = false,
       t = setTimeout(() => {
         window.scrollTo(0, d.numbers["scroll" + l.id] || 0);
         allow = true;
@@ -102,6 +101,8 @@ export function Reader({ l, all }: { l: Lesson; all: Lesson[] }) {
           ),
         ),
       );
+      if (lastY === y) return;
+      lastY = y;
       clearTimeout(save);
       save = window.setTimeout(() => num("scroll" + l.id, y), 400);
     }

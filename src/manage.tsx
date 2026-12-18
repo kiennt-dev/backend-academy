@@ -300,18 +300,20 @@ export function Manage() {
       for (const { group, k, key } of collisions)
         if (keep[key]) delete input[group][k];
     await checkpoint("Trước khi nạp gói");
-    update((_, st) => install(st, { ...pack, data: input }, replace), true);
+    const target =
+      pack.lessons?.find((a) => !a.draft && a.id === input?.current) ??
+      pack.lessons?.find((a) => !a.draft);
+    update((_, st) => {
+      install(st, { ...pack, data: input }, replace);
+      if (target) st.data.current = target.id;
+    }, true);
     await ensureSaved();
     if (document.body.classList.contains("save-error"))
       throw Error("Không lưu được. Hãy kiểm tra bộ nhớ.");
     preview(undefined);
     set(false);
     toast("Nạp thành công");
-    if (pack.lessons?.some((a) => !a.draft))
-      openLesson(
-        pack.lessons.find((a) => !a.draft && a.id === pack.data?.current)?.id ??
-          pack.lessons.find((a) => !a.draft)!.id,
-      );
+    if (target) go("hoc");
   }
   function move(i: number, j: number) {
     update((_, st) => {
