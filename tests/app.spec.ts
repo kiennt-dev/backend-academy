@@ -1,5 +1,6 @@
 import { test, expect, Page } from "@playwright/test";
 import { strToU8, zipSync, unzipSync, strFromU8 } from "fflate";
+import { crc32, deflateSync } from "node:zlib";
 import { readFileSync } from "node:fs";
 const file = process.env.PRIVATE_LESSON;
 const fixture = {
@@ -201,6 +202,18 @@ test("private pack samples and reference solutions", async ({ page: p }) => {
     await p.goto("/#tap/" + task.id);
     await expect(p.locator("h1")).toHaveText(task.title);
     await p.locator(".cm-content").fill(task.solution);
+    if (await p.locator(".predict").count()) {
+      await p.getByText("Nộp bài", { exact: true }).click();
+      await expect(p.locator(".output")).toContainText("điền dự đoán");
+      for (const [i, t] of task.tests.entries()) {
+        const answers = JSON.parse(process.env.PRIVATE_PREDICTIONS || "{}");
+        if (!answers[task.id])
+          throw Error(
+            "Set PRIVATE_PREDICTIONS for output prediction exercises",
+          );
+        await p.locator(".predict textarea").nth(i).fill(answers[task.id][i]);
+      }
+    }
     await p.getByText("Nộp bài", { exact: true }).click();
     await expect(p.locator(".output")).toContainText(
       "Đạt " + task.tests.length + " / " + task.tests.length,
@@ -290,15 +303,46 @@ test("full backup resumes second lesson", async ({ page: p, browser }) => {
   await expect(q.locator("article h1")).toHaveText(second.title);
   await q.close();
 });
+function sampleImage() {
+  function word(n: number) {
+    const b = Buffer.alloc(4);
+    b.writeUInt32BE(n);
+    return b;
+  }
+  function chunk(key: string, data: Buffer) {
+    const contents = Buffer.concat([Buffer.from(key), data]);
+    return Buffer.concat([word(data.length), contents, word(crc32(contents))]);
+  }
+  const raw = Buffer.alloc(256 * 257);
+  let seed = 17;
+  for (let i = 0; i < raw.length; i++)
+    if (i % 257) {
+      seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+      raw[i] = seed >>> 24;
+    }
+  const png = Buffer.concat([
+    Buffer.from("89504e470d0a1a0a", "hex"),
+    chunk(
+      "IHDR",
+      Buffer.concat([word(256), word(256), Buffer.from([8, 0, 0, 0, 0])]),
+    ),
+    chunk("IDAT", deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+  return "data:image/png;base64," + png.toString("base64");
+}
 test("115 lessons, append quiz as independent supplement", async ({
   page: p,
 }) => {
+  const image = sampleImage();
   const many = Array.from({ length: 115 }, (_, n) => ({
     ...fixture,
     id: "L-" + n,
     title: "Mục " + n,
     chapter: "Chương " + Math.floor(n / 5),
-    sections: [{ ...fixture.sections[0], body: "Dữ liệu thử ".repeat(600) }],
+    sections: [
+      { ...fixture.sections[0], body: "Dữ liệu thử ".repeat(600), image },
+    ],
     tasks: [{ ...fixture.tasks[0], id: "T-" + n }],
     quiz: [{ ...fixture.quiz[0], id: "Q-" + n }],
   }));
@@ -328,4 +372,208 @@ test("115 lessons, append quiz as independent supplement", async ({
   await p.goto("/#thi");
   await p.getByText("Quiz bài học").first().click();
   await expect(p.locator("section")).toHaveCount(2);
+});
+
+test("two tabs protect the latest save", async ({ page: p, context }) => {
+  await load(p);
+  await p.goto("/#so");
+  const q = await context.newPage();
+  await q.goto("/#so");
+  await expect(q.locator("main h1")).toContainText("Sổ tay");
+  await p.locator("textarea").first().fill("Ghi chú mới từ tab 1");
+  await expect(q.locator(".conflict")).toBeVisible();
+  await q.getByText("Tải lại dữ liệu").click();
+  await expect(q.locator("textarea").first()).toHaveValue(
+    "Ghi chú mới từ tab 1",
+  );
+});
+test("backup conflict picker, digest and checkpoint preview", async ({
+  page: p,
+}) => {
+  await load(p);
+  await p.goto("/#so");
+  await p.locator("textarea").first().fill("Old");
+  await p.goto("/#quan-ly");
+  const download = p.waitForEvent("download");
+  await p.getByText("Full Backup", { exact: true }).click();
+  const backup = await (await download).path();
+  await p.goto("/#so");
+  await p.locator("textarea").first().fill("New");
+  await p.goto("/#quan-ly");
+  const files = unzipSync(readFileSync(backup));
+  files["academy.json"][10] ^= 1;
+  await p
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "broken.zip",
+      mimeType: "application/zip",
+      buffer: Buffer.from(zipSync(files)),
+    });
+  await expect(p.getByRole("alert")).toContainText("không khớp");
+  await p.locator("input[type=file]").setInputFiles(backup);
+  await p.getByText("Giữ tất cả trên máy").click();
+  await p.getByText("Xác nhận nạp").click();
+  await expect(p.locator("article")).toBeVisible();
+  await p.goto("/#so");
+  await expect(p.locator("textarea").first()).toHaveValue("New");
+  await p.goto("/#quan-ly");
+  await p.getByText("Tạo mốc khôi phục").click();
+  await expect(p.getByText(/Mốc thủ công/)).toBeVisible();
+  await p.getByText(/Mốc thủ công/).click();
+  await expect(p.getByText("Xem trước dữ liệu")).toBeVisible();
+});
+test("changes to tests retire old scores but keep the attempt", async ({
+  page: p,
+}) => {
+  await load(p);
+  await p.goto("/#tap/T-1");
+  await p.getByText("Nộp bài", { exact: true }).click();
+  await expect(p.locator(".output")).toContainText("Đạt 1 / 1");
+  await expect(p.getByText("So sánh với lời giải mẫu")).toBeVisible();
+  await load(
+    p,
+    pack([
+      {
+        ...fixture,
+        tasks: [{ ...fixture.tasks[0], tests: [{ expected: 2 }] }],
+      },
+    ]),
+  );
+  await p.goto("/#tap");
+  await expect(p.locator("main")).toContainText("Làm lại");
+  await p.goto("/#tap/T-1");
+  await p.getByText("Lịch sử · 1 lần").click();
+  await expect(p.getByText(/Đề cũ/)).toBeVisible();
+});
+test("project tests reject wrong code then accept correct solution", async ({
+  page: p,
+}) => {
+  const project = {
+    title: "Project",
+    brief: "Test",
+    steps: ["Test"],
+    starter: "def f():\n    return 0",
+    tests: "from main import f\nassert f() == 1",
+    solution: "def f():\n    return 1",
+  };
+  await load(p, pack([{ ...fixture, project }]));
+  await p.goto("/#du-an");
+  await p.getByText("Chấm dự án").click();
+  await expect(p.locator(".output")).toContainText("AssertionError");
+  await p.locator(".cm-content").fill(project.solution);
+  await p.getByText("Chấm dự án").click();
+  await expect(p.locator(".output")).toContainText("Qua bộ kiểm thử");
+  await p.getByRole("checkbox").check();
+  await expect(p.getByText("Đã hoàn thành dự án")).toBeVisible();
+});
+test("plan, topic results, chapter and quiz retake after correction", async ({
+  page: p,
+}) => {
+  await load(p);
+  await p.goto("/#tong-quan");
+  await p.getByText("Lịch gợi ý 7 ngày").click();
+  await p.getByText("Điền vào ngày trống").click();
+  await expect(p.getByPlaceholder("Nhiệm vụ cá nhân").first()).toHaveValue(
+    /TEST-01/,
+  );
+  await p.goto("/#thi");
+  await p.getByText("Kiểm tra chương", { exact: true }).click();
+  await p.getByText("Sai", { exact: true }).click();
+  await p.getByText("Nộp bài thi").click();
+  await expect(p.locator(".panel")).toContainText("Thử · 0/1");
+  await p.goto("/#tong-quan");
+  await expect(p.locator(".coach")).toContainText("Đọc lại phần Thử");
+  await p.goto("/#thi");
+  await p.getByText("Quiz bài học", { exact: true }).click();
+  await p.getByText("Đúng", { exact: true }).click();
+  await p.getByText("Nộp bài thi").click();
+  await expect(p.locator(".panel")).toContainText("100%");
+  await load(
+    p,
+    pack([{ ...fixture, quiz: [{ ...fixture.quiz[0], answers: ["Sai"] }] }]),
+  );
+  await expect(p.locator(".chapters")).toContainText("0%");
+  await p.goto("/#tong-quan");
+  await expect(p.locator("main")).toContainText("0 XP");
+});
+test("accessible transitions and Python catalogue", async ({ page: p }) => {
+  await p.emulateMedia({ reducedMotion: "no-preference" });
+  await p.goto("/#cai-dat");
+  await p.locator("nav a[href='#code']").click();
+  await expect(p.locator("main")).toHaveCSS("animation-name", "arrive");
+  await p.goto("/#cai-dat");
+  await p.getByText("Giảm chuyển động").click();
+  await p.goto("/#tu-dien");
+  await expect(p.locator("main")).toHaveCSS("animation-name", "none");
+  await p.getByText("Mở danh mục hàm và phương thức").click();
+  await p.locator("main input").fill("str.upper");
+  await expect(p.locator("summary code")).toHaveText("str.upper");
+});
+test("reject prerequisite cycles, edit a quiz via form", async ({
+  page: p,
+}) => {
+  await p.goto("/#quan-ly");
+  await p.locator("input[type=file]").setInputFiles(
+    pack([
+      { ...fixture, requires: ["TEST-02"] },
+      {
+        ...fixture,
+        id: "TEST-02",
+        draft: true,
+        tasks: [],
+        quiz: [],
+        requires: [fixture.id],
+      },
+    ]),
+  );
+  await expect(p.getByRole("alert")).toContainText("Vòng lặp");
+  await load(p);
+  await p.goto("/#quan-ly");
+  await p.getByText("Sửa", { exact: true }).click();
+  await p.getByText("Q-1 · Câu kiểm tra").click();
+  await p
+    .getByRole("textbox", { name: "Câu hỏi", exact: true })
+    .fill("Câu vừa sửa");
+  await p.getByText("Lưu bài").click();
+  await expect(p.getByText("Quản lý nội dung")).toBeVisible();
+  await p.goto("/#thi");
+  await p.getByText("Quiz bài học", { exact: true }).click();
+  await expect(p.getByText("Câu vừa sửa")).toBeVisible();
+});
+
+test("upgrades the original IndexedDB layout without losing work", async ({
+  page: p,
+}) => {
+  await p.goto("/");
+  await p.evaluate(async (lesson) => {
+    const request = indexedDB.open("backend-academy:/");
+    await new Promise<void>((resolve, reject) => {
+      request.onsuccess = () => {
+        const tx = request.result.transaction("state", "readwrite");
+        tx.objectStore("state").put(
+          {
+            lessons: [lesson],
+            data: {
+              current: lesson.id,
+              marks: { ["read" + lesson.id]: true },
+              numbers: { ["quiz" + lesson.id]: 100 },
+              files: { "main.py": "print(123)" },
+            },
+          },
+          "current",
+        );
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+      };
+    });
+  }, fixture);
+  await p.reload();
+  await expect(p.locator("article input[type=checkbox]")).toBeChecked();
+  await expect(p.locator(".chapters")).toContainText("100%");
+  await p.goto("/#code");
+  await expect(p.locator(".cm-content")).toContainText("print(123)");
+  await p.locator(".cm-content").fill("print(456)");
+  await p.waitForTimeout(550);
+  await p.reload();
+  await expect(p.locator(".cm-content")).toContainText("print(456)");
 });

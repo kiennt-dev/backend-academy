@@ -1,3 +1,6 @@
+import { Reference } from "./reference";
+import { Coach, TopicList, topics, studyPlan } from "./plan";
+import { Lab } from "./editor";
 import { Skills } from "./report";
 import { useEffect, useState } from "react";
 import {
@@ -5,6 +8,7 @@ import {
   date,
   Lesson,
   passed,
+  projectDone,
   complete,
   awards,
   cards,
@@ -34,7 +38,7 @@ export function Dashboard({ all, l }: { all: Lesson[]; l: Lesson }) {
       (c) => !(d.reviews[c.key]?.due > Date.now()),
     ).length,
     days = Array.from({ length: 91 }, (_, i) => day(i - 90)),
-    goal = d.numbers.goal || 180;
+    goal = d.numbers.goal1 || 180;
   let streak = 0,
     offset = d.days[day()] ? 0 : 1;
   while (d.days[day(-streak - offset)]) streak++;
@@ -86,6 +90,7 @@ export function Dashboard({ all, l }: { all: Lesson[]; l: Lesson }) {
           Tiếp tục học →
         </a>
       </div>
+      <Coach all={all} />
       <div className="metrics">
         {[
           ["Bài đã học", done.length + "/" + all.length],
@@ -179,12 +184,7 @@ export function Dashboard({ all, l }: { all: Lesson[]; l: Lesson }) {
           ["Giải đúng", solved.length > 0],
           ["Điểm tuyệt đối", scores.includes(100)],
           ["Bền bỉ", record >= 7],
-          [
-            "Hoàn thành dự án",
-            all.some((a) =>
-              a.project?.steps.every((_, i) => d.marks[a.id + "step" + i]),
-            ),
-          ],
+          ["Hoàn thành dự án", all.some((a) => projectDone(a, d))],
         ].map(([label, unlocked]) => (
           <span
             key={String(label)}
@@ -195,6 +195,7 @@ export function Dashboard({ all, l }: { all: Lesson[]; l: Lesson }) {
           </span>
         ))}
       </div>
+      <TopicList all={all} />
       <Skills all={all} />
       <h2>Kế hoạch tuần</h2>
       {days.slice(-7).map((_, i) => (
@@ -268,6 +269,7 @@ export function Roadmap({ all }: { all: Lesson[] }) {
         Đánh dấu từng mốc sau khi tự làm được yêu cầu thực hành. Danh sách bài
         học phụ thuộc các gói bạn đã nạp.
       </p>
+      {!!all.length && <Coach all={all} />}
       {routes.map(([title, desc, out], i) => (
         <section key={i}>
           <div className="bar">
@@ -351,6 +353,39 @@ export function Notebook({ all, l }: { all: Lesson[]; l?: Lesson }) {
       ].join("\n"),
     )
     .join("\n\n");
+  const [only, limit] = useState(false),
+    [showCode, include] = useState(false);
+  const selected = only && l ? [l] : all;
+  const tutor = [
+    "# Báo cáo học Python · " + day(),
+    "Hãy kiểm tra điểm yếu, gợi ý từng bước và giao bài tiếp theo.",
+    ...selected.map((a) =>
+      [
+        a.id + " · " + a.title,
+        complete(a, d) ? "Đạt" : "Đang học",
+        "Quiz tốt nhất " + (d.numbers["quiz" + a.id] ?? "—") + "%",
+        ...a.tasks.map((t) => {
+          const h = d.history[t.id]?.find((h) => !h.archived);
+          return (
+            t.id +
+            " · " +
+            (passed(t, d) ? "Đã đạt" : h ? "Cần làm lại" : "Chưa làm") +
+            (showCode && h ? "\n" + h.code + "\n" + h.detail : "")
+          );
+        }),
+        d.text["note:" + a.id] || "",
+      ].join("\n"),
+    ),
+    "## Chủ đề cần ôn",
+    ...topics(selected, d)
+      .filter((x) => x.seen > x.right)
+      .map((x) => x.name + " · " + x.right + "/" + x.seen),
+    "## Việc tiếp theo",
+    ...studyPlan(selected, d)
+      .actions.slice(0, 4)
+      .map((x) => x.title),
+    d.text["journal" + day()] || "",
+  ].join("\n\n");
   let map = all
     .map((a) =>
       [
@@ -413,6 +448,25 @@ export function Notebook({ all, l }: { all: Lesson[]; l?: Lesson }) {
         <pre>{notes}</pre>
       </details>
       <h2>Trao đổi với gia sư</h2>
+      <details>
+        <summary>Tùy chỉnh báo cáo gia sư</summary>
+        <label className="choice">
+          <input type="checkbox" checked={only} onChange={() => limit(!only)} />
+          Chỉ bài đang học
+        </label>
+        <label className="choice">
+          <input
+            type="checkbox"
+            checked={showCode}
+            onChange={() => include(!showCode)}
+          />
+          Gồm mã và kết quả lần nộp gần nhất
+        </label>
+        <pre>{tutor}</pre>
+        <button onClick={() => download("Gia-su-" + day() + ".md", tutor)}>
+          Tải báo cáo gia sư
+        </button>
+      </details>
       <div className="bar">
         <button onClick={() => download("Ghi-chu.md", notes)}>
           Tải ghi chú
@@ -423,18 +477,7 @@ export function Notebook({ all, l }: { all: Lesson[]; l?: Lesson }) {
         <button onClick={() => download("PYTHON-COURSE-MAP.md", map)}>
           Bản đồ .md
         </button>
-        <button
-          onClick={() =>
-            copy(
-              "Hãy nhận xét buổi học và giao nhiệm vụ tiếp theo.\n" +
-                report +
-                "\n" +
-                (d.text["journal" + day()] || ""),
-            )
-          }
-        >
-          Chép báo cáo
-        </button>
+        <button onClick={() => copy(tutor)}>Chép báo cáo</button>
       </div>
       <details>
         <summary>Nhập kế hoạch · mỗi dòng một ngày, tối đa 7 ngày</summary>
@@ -473,6 +516,12 @@ export function Projects({ all }: { all: Lesson[] }) {
           <section key={l.id}>
             <h2>{p.title}</h2>
             <MD>{p.brief}</MD>
+            <p>
+              {projectDone(l, d)
+                ? "Đã hoàn thành dự án"
+                : "Hoàn thành các mốc và qua bộ kiểm thử để nhận XP."}
+            </p>
+            <Lab id={"project:" + l.id} starter={p.starter} project={p.tests} />
             {p.steps.map((s, i) => (
               <label className="choice" key={i}>
                 <input
@@ -574,14 +623,7 @@ export function Search({ all }: { all: Lesson[] }) {
         </div>
       ))}
       <h2>Tham khảo nhanh</h2>
-      {[...all.flatMap((l) => l.terms.map((c) => [c.front, c.back])), ...basics]
-        .filter((x) => has(x.join(" ")))
-        .map(([k, v], i) => (
-          <div className="row" key={i}>
-            <code>{k}</code>
-            {v}
-          </div>
-        ))}
+      <Reference all={all} q={q} basics={basics} />
       <p>
         <a
           href="https://docs.python.org/3/library/functions.html"

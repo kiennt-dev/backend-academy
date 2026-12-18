@@ -15,7 +15,7 @@ python3 -m zipfile -c chuong.zip academy.json
 python3 scripts/audit.py chuong.zip
 ```
 
-Lệnh kiểm tra chạy Python trên máy. Chỉ chạy với học liệu do bạn viết hoặc đã đọc và tin cậy. Script kiểm tra học liệu dạng rõ, không phải gói mã hóa. Để kiểm thử trên trình duyệt, chạy npm run build rồi PRIVATE_LESSON=/duong/dan/chuong.zip npm test. Ca kiểm tra riêng này đọc ví dụ, bài tập và lời giải của bài đầu tiên. Chạy với từng gói một bài trước khi ghép chương.
+Lệnh kiểm tra chạy Python trên máy. Chỉ chạy với học liệu do bạn viết hoặc đã đọc và tin cậy. Script kiểm tra học liệu dạng rõ, không phải gói mã hóa. Để kiểm thử trên trình duyệt, chạy npm run build rồi lệnh kiểm thử riêng trong README.md. Ca kiểm tra riêng này đọc ví dụ, bài tập và lời giải của bài đầu tiên. Chạy với từng gói một bài trước khi ghép chương.
 
 ## Cấu trúc từng phần tử lessons
 
@@ -34,7 +34,7 @@ Lệnh kiểm tra chạy Python trên máy. Chỉ chạy với học liệu do b
 
 Mỗi test chứa args là mảng số, chuỗi, boolean hoặc null, expected là giá trị mong đợi. Có thể chỉ định stdin, stdout. Nếu có fn, chương trình chạy trước rồi hàm được gọi thêm với args. Nếu bỏ fn, expected là chuỗi output bỏ ký tự xuống dòng cuối. pure yêu cầu không in. helper kiểm tra hàm phụ có tên trong mã của hàm chính. Các quy tắc này không chứng minh được thuật toán đúng với mọi đầu vào. Tránh số thực cần sai số, đối tượng phức tạp và test phụ thuộc mạng. Dữ liệu gói chưa giải nén tối đa 64 MB. Không nhúng video nặng vào file.
 
-ID toàn thư viện phải duy nhất, 1–65 ký tự Latin hoặc số, có thể dùng dấu chấm, gạch nối, gạch dưới sau ký tự đầu. Không tái sử dụng mã cũ cho bài khác. Tiến độ bám theo mã. Sau khi thay đổi đáp án làm thay đổi tiêu chí chấm, dùng ID mới nếu muốn yêu cầu học lại.
+ID toàn thư viện phải duy nhất, 1–65 ký tự Latin hoặc số, có thể dùng dấu chấm, gạch nối, gạch dưới sau ký tự đầu. Không tái sử dụng mã cũ cho bài khác. Tiến độ bám theo mã. Sau khi thay đổi đáp án làm thay đổi tiêu chí chấm, bản 1.0 giữ lịch sử và yêu cầu làm lại phần có tiêu chí mới.
 
 ## Checklist 24 tiêu chí trước khi xuất bản
 
@@ -74,3 +74,11 @@ Khi muốn nối thêm các phần tử mà không thay toàn bài, tạo academ
 ```
 
 Trong một mục bổ sung, có thể thêm mảng sections, tasks, terms, cards hoặc quiz. Trường project thay dự án của bài đó. Để sửa câu cũ, xuất và sửa cả bài. Script audit.py dùng để kiểm tra gói lessons đầy đủ, vì vậy cần xuất lại bài sau khi nhập bổ sung trước khi chạy script.
+
+
+## Tùy chọn cho bản 1.0
+
+- Quiz nhận level nguyên từ 1 đến 5 và feedback là đối tượng ánh xạ nội dung lựa chọn sang nhận xét tương ứng. Câu điền từ có một đáp án. Các lựa chọn và đáp án phải duy nhất.
+- Bài dự đoán bật predict, khai báo fn và đúng một lời gọi trực tiếp hàm này trong starter. Mỗi ca thay các đối số vị trí bằng args và đối chiếu các dòng in ra với dự đoán. Dùng ví dụ có output khác rỗng. Bản cũ có tiêu đề hoặc đề chứa “dự đoán”, có fn và starter trùng solution sẽ tự bật tính năng này.
+- Dự án dùng tests dạng mã Python, import lời giải từ main.py và dùng assert tại cấp mô-đun hoặc hàm test_ không tham số. Tránh gọi lại hàm test_ thủ công. Bộ chấm yêu cầu chạy ít nhất một dòng assert, dừng ở ngoại lệ đầu tiên. Không dùng fixture của pytest.
+- Nạp thử gói trên bản sao dữ liệu trước khi thay đổi nhiều bài. Không dùng chu trình trong requires. Khi nạp bản cập nhật, người học giữ ghi chú, mã và lịch sử theo ID. Đổi quiz có thể yêu cầu thi lại cả chương.

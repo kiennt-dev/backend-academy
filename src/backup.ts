@@ -1,9 +1,18 @@
 import { strToU8 as enc, strFromU8 as dec, zipSync, unzipSync } from "fflate";
-import { library, progress, State, Progress, Lesson, day } from "./model";
+import {
+  library,
+  progress,
+  State,
+  Progress,
+  Lesson,
+  day,
+  syncRubrics,
+} from "./model";
 import { download } from "./store";
 export type Pack = {
   lessons?: Lesson[];
   supplement?: boolean;
+  verified?: boolean;
   data?: Progress;
 };
 const bytes = (a: Uint8Array) => new Uint8Array(a);
@@ -103,16 +112,22 @@ export async function unpack(
   if (p.supplements) {
     if (p.lessons || p.data)
       throw Error("Hãy tách gói bổ sung khỏi bản sao lưu");
-    return { lessons: supplement(base, p.supplements), supplement: true };
+    return {
+      verified: !!files["manifest.json"],
+      lessons: supplement(base, p.supplements),
+      supplement: true,
+    };
   }
   if (!p.lessons && !p.data) throw Error("Gói rỗng");
   return {
+    verified: !!files["manifest.json"],
     lessons: p.lessons ? library.parse(p.lessons) : undefined,
     data: p.data ? progress.parse(p.data) : undefined,
   };
 }
 export function merge(old: Progress, incoming: Progress) {
   let d = structuredClone(old);
+  Object.assign(d.rubrics, incoming.rubrics);
   for (const k of [
     "done",
     "marks",
@@ -124,7 +139,10 @@ export function merge(old: Progress, incoming: Progress) {
     Object.assign(d[k], incoming[k]);
   for (const k of ["numbers", "days"] as const)
     for (let [name, n] of Object.entries(incoming[k]))
-      d[k][name] = Math.max(d[k][name] || 0, n);
+      d[k][name] =
+        k === "days" || /^(quiz|exam:|other:)/.test(name)
+          ? Math.max(d[k][name] || 0, n)
+          : n;
   for (let [k, list] of Object.entries(incoming.history))
     d.history[k] = Array.from(
       new Map(
@@ -134,11 +152,12 @@ export function merge(old: Progress, incoming: Progress) {
   for (let c of incoming.custom)
     if (!d.custom.some((a) => a.front === c.front)) d.custom.push(c);
   if (incoming.current) d.current = incoming.current;
-  if (incoming.active in d.files) d.active = incoming.active;
+  if (Object.hasOwn(d.files, incoming.active)) d.active = incoming.active;
   if (incoming.exam) d.exam = incoming.exam;
   return d;
 }
 export function install(s: State, p: Pack, replace = false) {
+  syncRubrics(s.lessons, s.data);
   if (p.lessons) {
     const incoming = p.lessons;
     s.previous = s.lessons;
@@ -151,7 +170,29 @@ export function install(s: State, p: Pack, replace = false) {
           ],
     );
   }
-  if (p.data) s.data = replace ? p.data : merge(s.data, p.data);
+  syncRubrics(s.lessons, s.data);
+  if (p.data) {
+    const input = structuredClone(p.data);
+    if (p.lessons) syncRubrics(p.lessons, input);
+    syncRubrics(
+      s.lessons,
+      input,
+      !!p.lessons || !Object.keys(input.rubrics).length,
+    );
+    if (input.exam) {
+      const ids = new Set(
+        s.lessons.flatMap((l) => [...l.quiz, ...l.tasks].map((q) => q.id)),
+      );
+      if (!input.exam.ids.length || input.exam.ids.some((id) => !ids.has(id)))
+        throw Error(
+          "Nạp đúng bài của kỳ thi đang dở trước khi khôi phục tiến độ.",
+        );
+    }
+    s.data = replace ? input : merge(s.data, input);
+  }
+  if (!Object.keys(s.data.files).length) s.data.files["main.py"] = "";
+  if (!Object.hasOwn(s.data.files, s.data.active))
+    s.data.active = Object.keys(s.data.files)[0];
   if (!s.lessons.some((l) => l.id === s.data.current))
     s.data.current = s.lessons.find((l) => !l.draft)?.id || "";
 }
@@ -182,4 +223,25 @@ function supplement(base: Lesson[], items: unknown) {
     return next;
   });
   return library.parse(out);
+}
+
+export function conflicts(old: Progress, incoming: Progress) {
+  return (["text", "files", "marks", "numbers", "reviews"] as const).flatMap(
+    (group) =>
+      Object.keys(incoming[group])
+        .filter(
+          (k) =>
+            Object.hasOwn(old[group], k) &&
+            JSON.stringify(old[group][k]) !==
+              JSON.stringify(incoming[group][k]) &&
+            !(group === "numbers" && /^(quiz|exam:|other:)/.test(k)),
+        )
+        .map((k) => ({
+          group,
+          k,
+          key: group + ":" + k,
+          local: old[group][k],
+          incoming: incoming[group][k],
+        })),
+  );
 }

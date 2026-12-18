@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Menu,
@@ -16,6 +16,8 @@ import {
   load,
   go,
   useNotice,
+  useConflict,
+  ensureSaved,
   mark,
   num,
   write,
@@ -27,6 +29,7 @@ import { Playground } from "./editor";
 import { Exams, Review } from "./exam";
 import { Dashboard, Roadmap, Notebook, Search, Projects } from "./tools";
 import { Studio } from "./studio";
+import { backup } from "./backup";
 import { Manage } from "./manage";
 import "@fontsource-variable/inter";
 import "@fontsource/jetbrains-mono/400.css";
@@ -50,6 +53,7 @@ function Preferences() {
   const d = useDB().data;
   return (
     <main>
+      <div className="eyebrow">Backend Academy / v1.0.0</div>
       <h1>Cài đặt</h1>
       <h3>Trình bày</h3>
       <div className="bar">
@@ -176,7 +180,24 @@ function App() {
     [auto, theme] = useState(
       matchMedia("(prefers-color-scheme: light)").matches,
     );
+  const conflict = useConflict(),
+    navbar = useRef<HTMLElement>(null);
   const [r, id] = (hash.slice(1) || "hoc").split("/");
+  useLayoutEffect(() => {
+    document.documentElement.dataset.motion = d.marks.reduced ? "off" : "on";
+    document.title =
+      (links.find(([k]) => k === r)?.[1] ?? "Học tập") + " · Backend Academy";
+    const root = navbar.current!;
+    function measure() {
+      const active = root.querySelector<HTMLElement>(".current");
+      root.style.setProperty("--left", (active?.offsetLeft ?? 0) + "px");
+      root.style.setProperty("--width", (active?.offsetWidth ?? 0) + "px");
+    }
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [r, d.marks.reduced, d.text.face]);
   useEffect(() => {
     let nav = () => {
         set(location.hash);
@@ -257,6 +278,7 @@ function App() {
     });
   const nav = ([to, title]: string[]) => (
     <a
+      aria-current={r === to ? "page" : undefined}
       className={r === to ? "current" : ""}
       key={to}
       href={"#" + to}
@@ -278,8 +300,15 @@ function App() {
         <a className="logo" href="#tong-quan">
           Backend Academy
         </a>
-        <nav>{links.slice(0, 6).map(nav)}</nav>
-        <button className="ghost more" onClick={() => toggle(!menu)}>
+        <nav ref={navbar}>{links.slice(0, 6).map(nav)}</nav>
+        <button
+          aria-expanded={menu}
+          className={
+            "ghost more " +
+            (links.slice(6).some(([k]) => k === r) ? "active" : "")
+          }
+          onClick={() => toggle(!menu)}
+        >
           Thêm <ChevronDown />
         </button>
         <button
@@ -326,10 +355,33 @@ function App() {
         </>
       )}
       <div className="warning">Lỗi lưu cục bộ. Xuất Full Backup ngay.</div>
-      {waiting && (
+      {conflict && (
+        <div role="alert" className="conflict">
+          <strong>Tab khác đã lưu thay đổi.</strong> Tab này đã dừng ghi để
+          tránh mất dữ liệu. Nếu có thay đổi riêng, tải bản sao trước khi tải
+          lại.
+          <button
+            onClick={() =>
+              backup({ lessons: s.lessons, data: d }, "", "Tab").catch((e) =>
+                alert(String(e)),
+              )
+            }
+          >
+            Lưu bản sao ZIP không mật khẩu
+          </button>
+          <button className="primary" onClick={() => location.reload()}>
+            Tải lại dữ liệu
+          </button>
+        </div>
+      )}
+      {waiting && !conflict && (
         <button
           onClick={async () => {
-            await save();
+            try {
+              await ensureSaved();
+            } catch {
+              return;
+            }
             navigator.serviceWorker.oncontrollerchange = () =>
               location.reload();
             waiting.postMessage("upgrade");
@@ -338,12 +390,17 @@ function App() {
           Có bản mới · Cập nhật
         </button>
       )}
+      {d.exam && r !== "thi" && l && !conflict && (
+        <Exams l={l} all={all} background />
+      )}
       {d.exam && r !== "thi" && (
         <a className="btn" href="#thi">
           Đang làm bài · Quay lại phòng thi
         </a>
       )}
-      {pages[r] ?? <Welcome />}
+      <div className="page" key={hash} inert={conflict}>
+        {pages[r] ?? <Welcome />}
+      </div>
       {notice && (
         <div className="toast" role="status">
           {notice}

@@ -1,12 +1,92 @@
 import { Lab } from "./editor";
 import { MD } from "./learning";
 import { useState, useEffect, useRef } from "react";
-import { useDB, update, go, write, mark, log, toast } from "./store";
-import { Lesson, day, cards, date, Q, complete } from "./model";
+import {
+  useDB,
+  update,
+  go,
+  write,
+  mark,
+  log,
+  toast,
+  openLesson,
+} from "./store";
+import {
+  Lesson,
+  day,
+  cards,
+  date,
+  Q,
+  complete,
+  chapterKey,
+  sameChapter,
+  chapterDone,
+  Progress,
+} from "./model";
 const match = (q: Q, a: string[]) =>
   a.length === q.answers.length &&
   q.answers.every((v) => a.map((s) => s.trim()).includes(v));
-export function Exams({ l, all }: { l: Lesson; all: Lesson[] }) {
+const types = [
+  "Quiz bài học",
+  "Kiểm tra chương",
+  "Tổng hợp",
+  "Đầu vào",
+  "Cuối khóa",
+  "Ôn nhanh",
+];
+
+function buildExam(
+  kind: string,
+  l: Lesson,
+  all: Lesson[],
+  d: Progress,
+  random: boolean,
+) {
+  const index = types.indexOf(kind);
+  const source = (
+    index === 0
+      ? [l]
+      : all.filter((x) =>
+          index === 1 ? sameChapter(x, l) : x.course === l.course,
+        )
+  ).flatMap((a) => a.quiz);
+  if (random || index === 5)
+    for (let i = source.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [source[i], source[j]] = [source[j], source[i]];
+    }
+  if (index === 0) return source;
+  if (index === 3) source.sort((a, b) => (a.level ?? 1) - (b.level ?? 1));
+  if (index === 4) source.sort((a, b) => (b.level ?? 1) - (a.level ?? 1));
+  if (index === 2 || index === 5)
+    source.sort(
+      (a, b) =>
+        Number(!!d.marks["wrong" + b.id]) - Number(!!d.marks["wrong" + a.id]),
+    );
+  const byTopic = new Map<string, Q[]>();
+  for (const q of source) {
+    if (!byTopic.has(q.topic)) byTopic.set(q.topic, []);
+    byTopic.get(q.topic)!.push(q);
+  }
+  const result: Q[] = [],
+    cap = [Infinity, 20, 25, 10, 50, 5][index];
+  while (result.length < Math.min(cap, source.length)) {
+    for (const group of byTopic.values()) {
+      if (group.length) result.push(group.shift()!);
+      if (result.length >= cap) break;
+    }
+  }
+  return result;
+}
+export function Exams({
+  l,
+  all,
+  background = false,
+}: {
+  l: Lesson;
+  all: Lesson[];
+  background?: boolean;
+}) {
   const d = useDB().data,
     e = d.exam,
     [clock, tick] = useState(Date.now()),
@@ -19,29 +99,10 @@ export function Exams({ l, all }: { l: Lesson; all: Lesson[] }) {
         .map((k) => pool.find((q) => q.id === k))
         .filter((q): q is Q => !!q) ?? [];
   let coding = all.flatMap((x) => x.tasks).find((t) => e?.ids[0] === t.id);
-  const types = [
-    "Quiz bài học",
-    "Kiểm tra chương",
-    "Tổng hợp",
-    "Đầu vào",
-    "Cuối khóa",
-    "Ôn nhanh",
-  ];
   const locks = useRef(false);
   function start(kind: string) {
-    let set =
-      kind === types[0]
-        ? l.quiz
-        : kind === types[1]
-          ? all.filter((x) => x.chapter === l.chapter).flatMap((a) => a.quiz)
-          : pool;
-    let ids = set.map((q) => q.id);
-    if (random || kind === types[5])
-      for (let i = ids.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [ids[i], ids[j]] = [ids[j], ids[i]];
-      }
-    if (kind === types[5]) ids = ids.slice(0, 5);
+    let ids = buildExam(kind, l, all, d, random).map((q) => q.id);
+    if (!ids.length) return toast("Chưa có câu phù hợp.");
     locks.current = false;
     update((p) => {
       p.answers = {};
@@ -52,8 +113,8 @@ export function Exams({ l, all }: { l: Lesson; all: Lesson[] }) {
           (kind === types[0]
             ? l.id
             : kind === types[1]
-              ? l.chapter
-              : "Ngân hàng hiện có"),
+              ? l.course + " / " + l.chapter
+              : l.course),
         ids,
         until: Date.now() + (kind === types[5] ? 5 : minutes) * 60000,
         start: Date.now(),
@@ -64,6 +125,17 @@ export function Exams({ l, all }: { l: Lesson; all: Lesson[] }) {
   }
   function finish() {
     if (!e || locks.current) return;
+    if (coding && Date.now() < e.until) {
+      const last = d.history["exam-" + e.start]?.[0];
+      if (
+        (!last ||
+          last.code !== (d.text["code:exam-" + e.start] ?? coding.starter)) &&
+        !confirm(
+          "Mã hiện tại chưa được chấm. Hoàn tất với điểm lần nộp gần nhất, hoặc 0 nếu chưa nộp?",
+        )
+      )
+        return;
+    }
     locks.current = true;
     const key = "thi:" + e.kind;
     update((p) => {
@@ -73,6 +145,7 @@ export function Exams({ l, all }: { l: Lesson; all: Lesson[] }) {
             ok = match(q, a);
           if (ok) count++;
           p.marks["wrong" + q.id] = !ok;
+          p.numbers["answer:" + q.id] = ok ? 1 : 0;
           if (!ok) {
             p.done["wrong" + q.id] = day();
             let owner = all.find((l) => l.quiz.includes(q));
@@ -84,6 +157,9 @@ export function Exams({ l, all }: { l: Lesson; all: Lesson[] }) {
             q.ask,
             "Bạn chọn " + (a.join(", ") || "—"),
             "Đáp án " + q.answers.join(", "),
+            ...a
+              .map((x) => q.feedback?.[x])
+              .filter((x) => typeof x === "string"),
             q.explain,
           ].join("\n");
         });
@@ -99,6 +175,28 @@ export function Exams({ l, all }: { l: Lesson; all: Lesson[] }) {
           last?.detail || "",
         ];
       }
+      if (!coding) {
+        const topics = Array.from(new Set(questions.map((q) => q.topic))).map(
+          (topic) => {
+            const items = questions.filter((q) => q.topic === topic);
+            const missed = items.filter((q) => p.marks["wrong" + q.id]);
+            const owners = all.filter((a) =>
+              a.quiz.some((q) => missed.includes(q)),
+            );
+            return (
+              topic +
+              " · " +
+              (items.length - missed.length) +
+              "/" +
+              items.length +
+              (missed.length
+                ? " · Ôn " + owners.map((a) => a.id).join(", ")
+                : "")
+            );
+          },
+        );
+        details.unshift(topics.join("\n"));
+      }
       log(p, key, score, "", details.join("\n\n"));
       let k = e.kind.startsWith(types[0])
         ? "quiz" + e.kind.split(" · ")[1]
@@ -109,6 +207,10 @@ export function Exams({ l, all }: { l: Lesson; all: Lesson[] }) {
       delete p.exam;
       p.answers = {};
     }, true);
+    if (background) {
+      toast("Đã hết giờ. Xem kết quả trong Lịch sử thi.");
+      return;
+    }
     view(key);
     window.scrollTo(0, 0);
   }
@@ -120,6 +222,7 @@ export function Exams({ l, all }: { l: Lesson; all: Lesson[] }) {
   useEffect(() => {
     if (e && clock >= e.until) finish();
   }, [clock, e?.start]);
+  if (background) return null;
   if (e) {
     let left = Math.max(0, Math.ceil((e.until - clock) / 1000));
     return (
@@ -224,6 +327,17 @@ export function Exams({ l, all }: { l: Lesson; all: Lesson[] }) {
           </h2>
           <pre>{d.history[review][0].detail}</pre>
           <a href="#on">Ôn câu sai →</a>
+          {all
+            .filter((a) => a.quiz.some((q) => d.marks["wrong" + q.id]))
+            .map((a) => (
+              <button
+                className="listitem"
+                key={a.id}
+                onClick={() => openLesson(a.id)}
+              >
+                Ôn lại {a.id} · {a.title} →
+              </button>
+            ))}
         </section>
       )}
       <p>
@@ -248,6 +362,18 @@ export function Exams({ l, all }: { l: Lesson; all: Lesson[] }) {
           Trộn đề
         </label>
       </div>
+      <div className="row">
+        <strong>{l.chapter}</strong>
+        <small>
+          {chapterDone(l, all, d)
+            ? "Đã đạt chương"
+            : "Hoàn thành từng bài và đạt 80% kiểm tra chương"}{" "}
+          · Điểm chương{" "}
+          {d.numbers[chapterKey(l)] == null
+            ? "chưa có"
+            : d.numbers[chapterKey(l)] + "%"}
+        </small>
+      </div>
       {types.map((x, i) => (
         <button key={x} className="listitem" onClick={() => start(x)}>
           <b>{x}</b>
@@ -257,8 +383,15 @@ export function Exams({ l, all }: { l: Lesson; all: Lesson[] }) {
               : i === 1
                 ? l.chapter
                 : i === 5
-                  ? "5 phút"
-                  : pool.length + " câu"}
+                  ? "5 phút · Ưu tiên lỗi sai"
+                  : [
+                      "",
+                      "",
+                      "Ưu tiên chủ đề yếu",
+                      "Ưu tiên câu cơ bản",
+                      "Ưu tiên câu nâng cao",
+                    ][i]}
+            {" · " + buildExam(x, l, all, d, false).length + " câu"}
           </small>
           <span className="right">Bắt đầu →</span>
         </button>
@@ -386,7 +519,7 @@ export function Review({ all }: { all: Lesson[] }) {
         ))}
       </div>
       {c ? (
-        <div className="panel flash">
+        <div key={mode + c.key} className="panel flash">
           <small>
             {(i % queue.length) + 1} / {queue.length}
           </small>

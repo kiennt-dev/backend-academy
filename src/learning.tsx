@@ -2,7 +2,7 @@ import { Term } from "./terms";
 import { useState, useEffect } from "react";
 import Markdown from "react-markdown";
 import { Bookmark, ArrowRight, Maximize, NotebookPen } from "lucide-react";
-import { Lesson, Task, passed, complete, norm } from "./model";
+import { Lesson, Task, passed, complete, norm, prediction } from "./model";
 import {
   go,
   mark,
@@ -64,7 +64,13 @@ export function Reader({ l, all }: { l: Lesson; all: Lesson[] }) {
   const jump = (i: number) =>
     document
       .getElementById("s" + i)
-      ?.scrollIntoView({ behavior: d.marks.reduced ? "instant" : "smooth" });
+      ?.scrollIntoView({
+        behavior:
+          d.marks.reduced ||
+          matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "instant"
+            : "smooth",
+      });
   useEffect(() => {
     let allow = false,
       t = setTimeout(() => {
@@ -442,7 +448,12 @@ function Exercise({ t }: { t: Task }) {
             {t.id} · Cấp {t.level} · {t.required ? "Bắt buộc" : "Thử thách"}
           </div>
           <h1>{t.title}</h1>
-          <MD>{t.prompt}</MD>
+          <MD>
+            {prediction(t)
+              ? t.prompt.split("Nút nộp")[0] +
+                " Nhập kết quả vào các ô dự đoán để được chấm."
+              : t.prompt}
+          </MD>
           <div className="bar">
             <button onClick={() => mark("fav" + t.id)}>
               {d.marks["fav" + t.id] ? "Bỏ yêu thích" : "Yêu thích"}

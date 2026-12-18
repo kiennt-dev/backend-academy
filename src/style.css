@@ -809,3 +809,138 @@ input[type="range"] {
     z-index: 15;
   }
 }
+nav {
+  position: relative;
+}
+nav a.current {
+  color: var(--accent);
+  border-color: transparent;
+}
+nav a:hover:not(.current) {
+  color: var(--accent);
+  border-color: transparent;
+}
+nav::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  width: var(--width, 0);
+  transform: translateX(var(--left, 0));
+}
+.menu {
+  border-radius: 0 0 12px 12px;
+  box-shadow: 0 16px 40px #0002;
+}
+.menu a {
+  border-radius: 5px;
+}
+.conflict,
+.save-error .warning {
+  position: sticky;
+  top: 64px;
+  z-index: 20;
+  background: var(--panel);
+  border-bottom: 2px solid var(--accent);
+  padding: 14px 4%;
+}
+.conflict button {
+  margin: 4px;
+}
+@keyframes arrive {
+  from {
+    opacity: 0.4;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes openMenu {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-motion="on"] nav::after {
+    transition:
+      transform 240ms cubic-bezier(0.2, 0.76, 0.18, 1),
+      width 220ms ease;
+  }
+  :root[data-motion="on"] :is(.page > main, article, .flash, .big) {
+    animation: arrive 210ms cubic-bezier(0.15, 0.8, 0.28, 1);
+  }
+  :root[data-motion="on"] .menu {
+    animation: openMenu 150ms ease-out;
+  }
+  :root[data-motion="on"] :is(button, .btn, nav a, .menu a) {
+    transition:
+      background-color 0.14s,
+      color 0.14s;
+  }
+}
+.comparison {
+  max-height: 220px;
+  overflow: auto;
+}
+.predict {
+  padding: 16px;
+}
+.breakpoint {
+  padding: 0 6px;
+  min-height: 0;
+  font: inherit;
+  background: none;
+  color: var(--muted);
+  border: none;
+}
+.breakpoint[aria-pressed="true"] {
+  color: var(--accent);
+}
+.coach {
+  margin: 24px 0;
+  padding: 8px 22px;
+  background: linear-gradient(
+    105deg,
+    color-mix(in srgb, var(--accent) 7%, var(--panel)),
+    var(--panel)
+  );
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+.coach .bar svg,
+.coach .listitem span {
+  color: var(--accent);
+}
+.coach .listitem {
+  padding: 6px 0 16px;
+  font-size: 17px;
+}
+.coach .listitem span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.coach summary {
+  color: var(--ink);
+}
+.forms details,
+.forms fieldset {
+  border: 1px solid var(--line);
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin: 14px 0;
+}
+.forms label {
+  display: block;
+  margin: 9px 0;
+}
+.forms summary {
+  color: var(--ink);
+}

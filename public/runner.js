@@ -7,8 +7,24 @@ self.onmessage = async ({ data }) => {
   try {
     const py = await ready;
     send({ ready: true });
+    if (data.catalogue) {
+      const catalogue = py.runPython(String.raw`
+import builtins,json
+out=[]
+for obj in (builtins,str,list,tuple,dict,set,int,float,bytes,range):
+    for name in dir(obj):
+        if name.startswith('_'): continue
+        attr=getattr(obj,name)
+        if not callable(attr) or (isinstance(attr,type) and issubclass(attr,BaseException)):continue
+        out.append([(obj.__name__+'.' if obj!=builtins else '')+name,attr.__doc__ or '—'])
+json.dumps(out)
+`);
+      send({ catalogue: JSON.parse(catalogue) });
+      return;
+    }
     for (const [name, body] of Object.entries(data.files || {}))
       if (/^[a-zA-Z_]\w*\.py$/.test(name)) py.FS.writeFile(name, body);
+    if (data.project) py.FS.writeFile("main.py", data.code);
     py.globals.set("payload", JSON.stringify(data));
     const value = py.runPython(String.raw`
 import ast,sys,io,contextlib,json,traceback,re
@@ -43,7 +59,35 @@ def run(t=None):
     try:
         with contextlib.redirect_stdout(buf),contextlib.redirect_stderr(buf):
             if job.get('trace'):sys.settrace(trace)
-            exec(compile(code,'main.py','exec'),env)
+            if job.get('project'):
+                # Require test evidence. A script that merely prints "ok" is insufficient.
+                suit=ast.parse(job['project'],'test_main.py')
+                targets={n.lineno for n in ast.walk(suit) if isinstance(n,ast.Assert)}
+                seen=set()
+                def watch(f,event,arg):
+                    if f.f_code.co_filename=='test_main.py' and event=='line' and f.f_lineno in targets:
+                        seen.add(f.f_lineno)
+                    return watch
+                sys.settrace(watch)
+                exec(compile(suit,'test_main.py','exec'),env)
+                for name,fn in list(env.items()):
+                    if name.startswith('test_') and callable(fn):fn()
+                sys.settrace(None)
+                if not seen:raise AssertionError('Chưa có assert nào chạy trong test_main.py.')
+                result['actual']=f'{len(seen)} dòng assert đã chạy'
+            elif job.get('predictions'):
+                tree=ast.parse(job['task']['starter'])
+                calls=[n for n in ast.walk(tree) if isinstance(n,ast.Call) and isinstance(n.func,ast.Name) and n.func.id==job['task']['fn']]
+                if len(calls)!=1:raise ValueError('Bài dự đoán cần đúng một lời gọi hàm mẫu.')
+                calls[0].args=[ast.Constant(v) for v in t['args']]
+                exec(compile(ast.fix_missing_locations(tree),'main.py','exec'),env)
+                want=buf.getvalue().rstrip('\n')
+                got=job['predictions'][t['index']].rstrip('\n')
+                result.update(actual=got,goal=want,ok=got==want)
+                if got!=want:result.update(error='So sánh từng dòng print theo thứ tự thực thi. return không tự in kết quả.')
+                return result
+            else:
+                exec(compile(code,'main.py','exec'),env)
             sys.settrace(None)
             if t:
                 task=job['task']
@@ -58,6 +102,13 @@ def run(t=None):
                             raise AssertionError('Cần gọi '+helper+' bên trong '+task['fn'])
                     value=fn(*t['args'])
                 result.update(actual=repr(value)[:240],ok=type(value)==type(expected) and value==expected)
+                if not result['ok']:
+                    if value is None and expected is not None: result['error']='Hàm trả None. Kiểm tra nhánh thiếu return hoặc nhầm print với return.'
+                    elif type(value)!=type(expected): result['error']=f'Sai kiểu dữ liệu. Cần {type(expected).__name__}, nhận {type(value).__name__}.'
+                    elif isinstance(value,str):
+                        pos=next((i for i,(a,b) in enumerate(zip(value,expected)) if a!=b),min(len(value),len(expected)))
+                        result['error']=f'Khác từ ký tự {pos+1}. Kiểm tra khoảng trắng, chữ hoa và xuống dòng.'
+                    elif type(value) in (int,float):result['error']=f'Kết quả lệch {value-expected:+}. Kiểm tra thứ tự phép tính và trường hợp biên.'
                 if 'stdout' in t and buf.getvalue().rstrip('\n')!=t['stdout']:result.update(ok=False,error='Output cần là '+repr(t['stdout']))
                 if task.get('pure') and buf.getvalue():result.update(ok=False,error='Hàm chỉ trả kết quả. Hãy bỏ print và mã chạy thử.')
     except BaseException as exc:
@@ -72,12 +123,28 @@ try:
     tree=ast.parse(code)
     for node in ast.walk(tree):
         if isinstance(node,ast.FunctionDef) and not re.fullmatch('[a-z_][a-z_0-9]*',node.name):issues.append(f'Dòng {node.lineno} · Nên dùng snake_case cho tên hàm.')
+        if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef,ast.If,ast.For,ast.While)) and len(node.body)>1:
+            for first,second in zip(node.body,node.body[1:]):
+                if isinstance(first,(ast.Return,ast.Raise,ast.Continue,ast.Break)):
+                    issues.append(f'Dòng {second.lineno} · Không thể chạy sau {type(first).__name__.lower()}.')
+        if isinstance(node,ast.FunctionDef):
+            used={n.id for n in ast.walk(node) if isinstance(n,ast.Name) and isinstance(n.ctx,ast.Load)}
+            for arg in [*node.args.posonlyargs,*node.args.args,*node.args.kwonlyargs]:
+                if not arg.arg.startswith('_') and arg.arg not in ('self','cls') and arg.arg not in used:
+                    issues.append(f'Dòng {arg.lineno} · Kiểm tra tham số chưa dùng {arg.arg}.')
+            if any(isinstance(x,(ast.List,ast.Dict,ast.Set)) for x in node.args.defaults):
+                issues.append(f'Dòng {node.lineno} · Giá trị mặc định có thể bị sửa và dùng lại giữa các lần gọi.')
+        if isinstance(node,ast.Name) and isinstance(node.ctx,ast.Store):
+            if node.id in ('list','dict','str','int','input','print','len','sum'):
+                issues.append(f'Dòng {node.lineno} · Tên {node.id} che khuất hàm có sẵn.')
+            elif not node.id.isupper() and node.id.lower()!=node.id:
+                issues.append(f'Dòng {node.lineno} · Nên dùng snake_case cho biến {node.id}.')
     for i,line in enumerate(code.splitlines(),1):
         if len(line)>79:issues.append(f'Dòng {i} · Dài hơn 79 ký tự.')
         if line!=line.rstrip():issues.append(f'Dòng {i} · Thừa khoảng trắng cuối dòng.')
 except SyntaxError:pass
 tests=job.get('task',{}).get('tests',[])
-rows=[run(t) for t in tests] if tests else [run()]
+rows=[run(dict(t,index=i)) for i,t in enumerate(tests)] if tests else [run()]
 json.dumps(dict(rows=rows,frames=frames,issues=issues[:10]))
 `);
     send(JSON.parse(value));

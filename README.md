@@ -1,6 +1,17 @@
 # backend-academy
 
-Bản thử nghiệm 0.9.0
+[Mở Backend Academy 1.0.0](https://kiennt-dev.github.io/backend-academy/)
+
+## Cập nhật từ 0.9
+
+Xuất Full Backup và kiểm tra tệp trong thư mục tải xuống. Đóng tab cũ, mở lại cùng địa chỉ và chọn **Có bản mới · Cập nhật** nếu hiện. Vào Cài đặt để xem số phiên bản và tùy chọn giảm chuyển động. Web đọc dữ liệu cũ tự động trong cùng hồ sơ trình duyệt. Nếu đã có giáo trình thì không cần nhập lại. Bài dự đoán cũ cần làm lại vì bản 1.0 chấm cả câu trả lời. Các lần nộp cũ vẫn có trong lịch sử.
+
+- **Tổng quan** gợi ý việc tiếp theo và lên lịch 7 ngày theo mục tiêu. Điền vào ngày trống giữ lại nhiệm vụ đã nhập.
+- **Bài tập** nhận xét từng ca kiểm thử. Nộp ít nhất một lần để so sánh với lời giải khi tắt Tự giải. Với bài dự đoán, giữ nguyên mã và điền từng dòng in ra cho từng ca. **Từng bước** phát lại lần chạy và cho chọn dòng dừng.
+- **Kiểm tra** thống kê theo chủ đề và gợi ý bài cần ôn. Đạt chương khi hoàn thành các bài đã nạp trong chương và được ít nhất 80% kiểm tra chương. Thi lập trình tính lần chấm xong gần nhất trước hạn.
+- **Dự án** chạy test Python trong trình duyệt. Để nhận XP cần qua bộ test và xác nhận từng mốc.
+- **Tra cứu** có tóm tắt chương tự sinh từ mục tiêu, thuật ngữ, ví dụ chạy được và danh mục hàm từ Python cục bộ. **Sổ tay** xuất báo cáo tùy chọn gồm mã nộp gần nhất.
+
 
 Ứng dụng React + TypeScript + Vite cho một người học. Không cần tài khoản, API, AI hay Supabase. Tiến độ nằm trong IndexedDB. Mã nguồn public và bản build không chứa giáo trình riêng.
 
@@ -22,9 +33,9 @@ Trên điện thoại, dùng menu góc trái. Ctrl+K để tìm có hoặc khôn
 
 ## Lưu và khôi phục
 
-- Cùng một máy nhưng mở địa chỉ khác, chuyển sang GitHub Pages hoặc dùng hồ sơ trình duyệt khác thì cần chuyển bằng Full Backup. Không tự đồng bộ. Đừng dùng cửa sổ riêng tư để lưu lâu dài. Nên chỉ mở một tab để tránh ghi đè.
-- Mặc định nhập gói sẽ ghép theo ID, ưu tiên bản mới nhập với ghi chú và tệp trùng, giữ điểm cao, gộp lịch sử theo thời gian. Để khôi phục chính xác một bản sao có cả cài đặt và kỳ thi dở, chọn ghi đè khi dùng Full Backup. Kiểm tra bản sao trước khi ghi đè.
-- Chỉ có một mốc hoàn tác cục bộ trước lần nhập/xóa. Mốc đó không thay thế file bên ngoài. Nhắc sao lưu hiển thị ở Tổng quan.
+- Cùng một máy nhưng mở địa chỉ khác, chuyển sang GitHub Pages hoặc dùng hồ sơ trình duyệt khác thì cần chuyển bằng Full Backup. Không tự đồng bộ. Đừng dùng cửa sổ riêng tư để lưu lâu dài. Khi tab khác đã lưu, bản 1.0 dừng ghi tại tab cũ. Nếu có chỉnh sửa riêng, xuất ZIP của tab cũ trước khi tải lại rồi chọn nội dung cần ghép.
+- Mặc định nhập gói sẽ ghép theo ID, cho chọn bản giữ lại khi ghi chú hoặc tệp trùng, giữ điểm cao, gộp lịch sử theo thời gian. Để khôi phục chính xác một bản sao có cả cài đặt và kỳ thi dở, chọn ghi đè khi dùng Full Backup. Kiểm tra bản sao trước khi ghi đè.
+- Giữ 5 mốc gần nhất trên máy, gồm mốc thủ công và mốc trước các thao tác nhập, sửa, xóa. Luôn có thêm ZIP ngoài trình duyệt. Nhắc sao lưu hiển thị ở Tổng quan.
 - Mật khẩu mã hóa file xuất, không khóa dữ liệu trình duyệt. Bất kỳ ai dùng chung hồ sơ máy cũng có thể mở web. Không đăng file backup, khóa, dữ liệu học hay giáo trình lên GitHub.
 - Chỉ chạy Python, mở nội dung và dùng bộ kiểm thử từ nguồn tin cậy. Worker giúp dừng vòng lặp, không phải ranh giới bảo mật. Pyodide có thể gọi API trình duyệt. Không dùng để chấm bài của người lạ hoặc lưu bí mật. Tất cả ứng dụng cùng nguồn web cần đáng tin cậy.
 - Bản chạy qua HTTP loopback không cần Internet. Khi dùng GitHub Pages đợi tải xong tài nguyên lần đầu rồi kiểm tra Cài đặt, thử tải lại khi offline. Cập nhật trình duyệt hoặc dọn dữ liệu có thể làm mất bản đã lưu.
@@ -51,7 +62,9 @@ Kiểm thử kèm giáo trình riêng (để file bên ngoài repository)
 
 ```sh
 python3 scripts/audit.py ../PY-03.02.zip
-PRIVATE_LESSON=../PY-03.02.zip npm test
+# Nếu có bài dự đoán, cung cấp một đối tượng JSON theo mã bài tập.
+# Mỗi giá trị là mảng các chuỗi output tương ứng từng ca.
+PRIVATE_PREDICTIONS="$(cat ../predictions.json)" PRIVATE_LESSON=../PY-03.02.zip npm test
 ```
 
 ## GitHub Pages

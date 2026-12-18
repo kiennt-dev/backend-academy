@@ -26,7 +26,7 @@ import {
   log,
   go,
 } from "./store";
-import { Task, date } from "./model";
+import { Task, date, prediction } from "./model";
 export function Editor({
   value,
   onChange,
@@ -83,19 +83,33 @@ type Frame = {
   result: string;
   stack: string[];
 };
-type Row = { out: string; error?: string; ok: boolean; actual?: string };
+type Row = {
+  goal?: string;
+  out: string;
+  error?: string;
+  ok: boolean;
+  actual?: string;
+};
 type Result = { frames: Frame[]; rows: Row[]; issues: string[] };
 function Trace({ frames, code }: { frames: Frame[]; code: string }) {
   const [i, seek] = useState(0),
     [play, set] = useState(false),
+    [breaks, toggle] = useState<number[]>([]),
     [speed, rate] = useState(900);
   useEffect(() => {
     if (play && i < frames.length - 1) {
-      const t = setTimeout(() => seek(i + 1), speed);
+      const t = setTimeout(() => {
+        seek(i + 1);
+        if (
+          frames[i + 1].event === "line" &&
+          breaks.includes(frames[i + 1].line)
+        )
+          set(false);
+      }, speed);
       return () => clearTimeout(t);
     }
     set(false);
-  }, [play, i, speed]);
+  }, [play, i, speed, breaks]);
   let f = frames[i];
   return (
     <div className="trace">
@@ -131,16 +145,35 @@ function Trace({ frames, code }: { frames: Frame[]; code: string }) {
               ? "Trả về " + f.result
               : "Ngoại lệ"}
       </small>
+      <small>Chọn dòng để đặt điểm dừng khi phát lại.</small>
       <pre>
         {code.split("\n").map((s, j) => (
           <span className={j + 1 === f.line ? "here" : ""} key={j}>
-            {j + 1 + "   " + s + "\n"}
+            <button
+              className="breakpoint"
+              aria-pressed={breaks.includes(j + 1)}
+              aria-label={"Điểm dừng dòng " + (j + 1)}
+              onClick={() =>
+                toggle(
+                  breaks.includes(j + 1)
+                    ? breaks.filter((n) => n !== j + 1)
+                    : [...breaks, j + 1],
+                )
+              }
+            >
+              {breaks.includes(j + 1) ? "● " : "  "}
+              {j + 1}
+            </button>
+            {"   " + s + "\n"}
           </span>
         ))}
       </pre>
       {Object.entries(f.values).map(([k, v]) => (
         <div key={k}>
-          <code>{k}</code> {v}
+          <code>{k}</code> {v}{" "}
+          {i > 0 && frames[i - 1].values[k] !== v && (
+            <small className="ok">← {frames[i - 1].values[k] ?? "Mới"}</small>
+          )}
         </div>
       ))}
       <small>
@@ -164,14 +197,20 @@ export function Lab({
   stdin = "",
   task,
   workspace = false,
+  project,
 }: {
   id: string;
   starter?: string;
   stdin?: string;
   task?: Task;
   workspace?: boolean;
+  project?: string;
 }) {
   const d = useDB().data,
+    guess = task && prediction(task),
+    guesses = guess
+      ? task.tests.map((_, i) => d.text["predict:" + id + ":" + i] ?? "")
+      : undefined,
     key = "code:" + id,
     code = workspace ? (d.files[id] ?? "") : (d.text[key] ?? starter),
     input = d.text["in:" + id] ?? stdin;
@@ -199,6 +238,10 @@ export function Lab({
   useEffect(() => () => stop(), []);
   function run(mode = "run") {
     if (worker.current) return;
+    if (guess && mode === "grade" && guesses?.some((x) => !x.trim()))
+      return err("Hãy điền dự đoán cho từng ca trước khi nộp.");
+    if (guess && mode === "grade" && code !== starter)
+      return err("Hãy khôi phục mã ban đầu để chấm dự đoán.");
     err("");
     show(undefined);
     sub(mode === "grade");
@@ -242,14 +285,15 @@ export function Lab({
             workspace ? "file:" + id : id,
             score,
             code,
-            r.rows
-              .map((a: Row, i: number) =>
-                [i + 1, a.ok ? "Đạt" : "Sai", a.actual, a.out, a.error].join(
-                  " ",
-                ),
-              )
-              .join("\n")
-              .slice(0, 3000),
+            (guesses ? "Dự đoán · " + JSON.stringify(guesses) + "\n" : "") +
+              r.rows
+                .map((a: Row, i: number) =>
+                  [i + 1, a.ok ? "Đạt" : "Sai", a.actual, a.out, a.error].join(
+                    " ",
+                  ),
+                )
+                .join("\n")
+                .slice(0, 3000),
           ),
         );
     };
@@ -258,6 +302,8 @@ export function Lab({
       stdin: input,
       files: workspace ? d.files : {},
       task: mode === "grade" ? task : undefined,
+      predictions: mode === "grade" ? guesses : undefined,
+      project: mode === "grade" ? project : undefined,
       trace: mode === "trace",
     });
   }
@@ -265,14 +311,16 @@ export function Lab({
   return (
     <div className={"lab " + (workspace ? "big" : "")}>
       <div className="labhead bar">
-        <b>{workspace ? id : id + ".py"}</b>
+        <b>{workspace ? id : project ? "main.py" : id + ".py"}</b>
         <span className="grow" />
         <button title="Sao chép" onClick={() => copy(code)}>
           <Copy />
         </button>
         <button
           title="Tải tệp Python"
-          onClick={() => download(workspace ? id : id + ".py", code)}
+          onClick={() =>
+            download(workspace ? id : project ? "main.py" : id + ".py", code)
+          }
         >
           <Download />
         </button>
@@ -302,6 +350,27 @@ export function Lab({
         )}
       </div>
       <Editor value={code} onChange={change} run={() => run()} />
+      {guess && (
+        <div className="predict">
+          <b>Dự đoán đầu ra</b>
+          <p>
+            Nhập từng dòng được in ra khi thay đối số trong lời gọi mẫu. Phần
+            này được chấm trực tiếp.
+          </p>
+          {task.tests.map((t, i) => (
+            <label key={i}>
+              {task.fn}({t.args.join(", ")})
+              <textarea
+                rows={3}
+                value={guesses![i]}
+                onChange={(e) =>
+                  write("predict:" + id + ":" + i, e.target.value)
+                }
+              />
+            </label>
+          ))}
+        </div>
+      )}
       <details open={!!stdin || workspace || !!task}>
         <summary>Dữ liệu cho input() · mỗi giá trị một dòng</summary>
         <textarea
@@ -344,14 +413,14 @@ export function Lab({
           <Bookmark />
           Lưu mã
         </button>
-        {task && (
+        {(task || project) && (
           <button
             disabled={!!busy}
             className="primary right"
             onClick={() => run("grade")}
           >
             <Check />
-            Nộp bài
+            {project ? "Chấm dự án" : "Nộp bài"}
           </button>
         )}
       </div>
@@ -373,17 +442,34 @@ export function Lab({
             </b>
             {result.rows.map((r, i) => (
               <div key={i}>
+                {submission && project && (
+                  <p className={r.ok ? "ok" : "bad"}>
+                    {r.ok
+                      ? "Qua bộ kiểm thử · " + r.actual
+                      : "Chưa qua bộ kiểm thử dự án"}
+                  </p>
+                )}
                 {submission && task && (
                   <div className="row">
                     <strong className={r.ok ? "ok" : "bad"}>
                       {r.ok ? "Đạt" : "Sai"} · {i + 1}
                     </strong>
                     <code>
-                      {task.fn}({task.tests[i].args.join(", ")})
+                      {task.fn
+                        ? task.fn +
+                          "(" +
+                          task.tests[i].args
+                            .map((x) => JSON.stringify(x))
+                            .join(", ") +
+                          ")"
+                        : "Đầu ra"}
+                      {task.tests[i].stdin &&
+                        " · input " + JSON.stringify(task.tests[i].stdin)}
                     </code>
                     <span>
-                      Cần {JSON.stringify(task.tests[i].expected)} · Nhận{" "}
-                      {r.actual ?? "—"}
+                      Cần {JSON.stringify(r.goal ?? task.tests[i].expected)} ·
+                      Nhận{" "}
+                      {guess ? JSON.stringify(r.actual) : (r.actual ?? "—")}
                     </span>
                   </div>
                 )}
@@ -407,6 +493,9 @@ export function Lab({
                 )}
               </div>
             ))}
+            {!!result.issues.length && (
+              <h3>Gợi ý cải thiện mã · không trừ điểm</h3>
+            )}
             {result.issues.map((x) => (
               <p key={x}>{x}</p>
             ))}
@@ -416,13 +505,38 @@ export function Lab({
           </>
         )}
       </div>
+      {task &&
+        !d.marks.blind &&
+        !id.startsWith("exam-") &&
+        history.length > 0 && (
+          <details>
+            <summary>So sánh với lời giải mẫu</summary>
+            <small>− Mã của bạn　+ Lời giải tham khảo</small>
+            <pre>
+              {diffLines(code, task.solution).map((part, i) => (
+                <span
+                  key={i}
+                  className={part.added ? "ok" : part.removed ? "bad" : ""}
+                >
+                  {part.value
+                    .split(/(?<=\n)/)
+                    .map(
+                      (line) =>
+                        (part.added ? "+ " : part.removed ? "− " : "  ") + line,
+                    )
+                    .join("")}
+                </span>
+              ))}
+            </pre>
+          </details>
+        )}
       {history.length > 0 && (
         <details>
           <summary>Lịch sử · {history.length} lần</summary>
           {history.map((h) => (
             <details key={h.time}>
               <summary>
-                {date(h.time)} · {h.score}%
+                {date(h.time)} · {h.score}% {h.archived ? " · Đề cũ" : ""}
               </summary>
               <pre>{h.code}</pre>
               <pre>{h.detail}</pre>

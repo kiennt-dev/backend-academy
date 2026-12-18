@@ -1,7 +1,16 @@
+import { Forms } from "./forms";
 import { useState, useEffect } from "react";
 import { Upload, PenLine, ArrowUp, ArrowDown, Download } from "lucide-react";
-import { Lesson, lesson, library, day, fresh } from "./model";
-import { Pack, backup, install, unpack } from "./backup";
+import {
+  Lesson,
+  lesson,
+  library,
+  day,
+  fresh,
+  date,
+  syncRubrics,
+} from "./model";
+import { Pack, backup, install, unpack, conflicts } from "./backup";
 import {
   useDB,
   toast,
@@ -9,6 +18,9 @@ import {
   checkpoint,
   save,
   snapshot,
+  points,
+  Point,
+  ensureSaved,
   openLesson,
   go,
   write,
@@ -45,6 +57,7 @@ const newLesson = lesson.parse({
 const json = (v: unknown) => JSON.stringify(v, null, 2);
 function Composer({ item, close }: { item: Lesson; close: () => void }) {
   let [l, set] = useState(item),
+    [raw, mode] = useState(false),
     [extra, edit] = useState(
       json({
         goals: item.goals,
@@ -57,6 +70,14 @@ function Composer({ item, close }: { item: Lesson; close: () => void }) {
       }),
     ),
     [error, err] = useState("");
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
   const patch = (p: Partial<Lesson>) => set({ ...l, ...p });
   const section = (i: number, p: Partial<Lesson["sections"][number]>) =>
     patch({
@@ -64,9 +85,12 @@ function Composer({ item, close }: { item: Lesson; close: () => void }) {
     });
   async function submit() {
     try {
+      if (document.querySelector(".forms [role=alert]"))
+        throw Error("Hãy sửa các giá trị JSON chưa hợp lệ.");
       let parsed = lesson.parse({ ...l, ...JSON.parse(extra) });
-      await checkpoint();
+      await checkpoint("Trước khi soạn bài");
       update((_, s) => install(s, { lessons: [parsed] }), true);
+      await ensureSaved();
       toast("Đã lưu " + parsed.id);
       close();
     } catch (e) {
@@ -180,15 +204,41 @@ function Composer({ item, close }: { item: Lesson; close: () => void }) {
       </button>
       <h3>Bài tập, quiz, thuật ngữ và dự án</h3>
       <p>
-        Chỉnh JSON theo mẫu của bài đang có. Dùng ID mới nếu muốn lưu một bản
-        riêng. Khi lưu cùng ID, bài cũ sẽ được thay thế.
+        Khi lưu cùng ID, bài cũ sẽ được thay thế. Tạo mã khác để lưu bản riêng.
       </p>
-      <textarea
-        className="mono"
-        rows={20}
-        value={extra}
-        onChange={(e) => edit(e.target.value)}
-      />
+      <button
+        onClick={() => {
+          try {
+            if (raw) {
+              const { tasks, quiz, goals, requires } = JSON.parse(extra);
+              if (![tasks, quiz, goals, requires].every(Array.isArray))
+                throw Error("Thiếu mảng dữ liệu");
+              lesson.parse({ ...l, ...JSON.parse(extra), draft: true });
+            }
+            if (document.querySelector(".forms [role=alert]"))
+              throw Error("Sửa giá trị JSON trước khi chuyển.");
+            mode(!raw);
+            err("");
+          } catch (e) {
+            err(message(e));
+          }
+        }}
+      >
+        {raw ? "Dùng biểu mẫu" : "JSON nâng cao · thẻ, thuật ngữ và dự án"}
+      </button>
+      {raw ? (
+        <textarea
+          className="mono"
+          rows={20}
+          value={extra}
+          onChange={(e) => edit(e.target.value)}
+        />
+      ) : (
+        <Forms
+          data={JSON.parse(extra)}
+          change={(p) => edit(json({ ...JSON.parse(extra), ...p }))}
+        />
+      )}
     </div>
   );
 }
@@ -196,12 +246,18 @@ export function Manage() {
   let s = useDB(),
     d = s.data,
     [pack, preview] = useState<Pack>(),
+    [saved, list] = useState<Point[]>([]),
+    [keep, choose] = useState<Record<string, boolean>>({}),
+    [busy, lock] = useState(false),
     [pass, password] = useState(""),
     [error, err] = useState(""),
     [item, edit] = useState<Lesson>(),
     [replace, set] = useState(false),
     [filter, scope] = useState(""),
     [size, measure] = useState("");
+  useEffect(() => {
+    void points().then(list);
+  }, [item, busy]);
   useEffect(() => {
     navigator.storage
       ?.estimate()
@@ -216,11 +272,15 @@ export function Manage() {
       );
   }, [s.lessons.length]);
   async function run(f: () => Promise<void>) {
+    if (busy) return;
+    lock(true);
     err("");
     try {
       await f();
     } catch (e) {
       err(message(e));
+    } finally {
+      lock(false);
     }
   }
   function exportPack(p: Pack, name: string) {
@@ -235,9 +295,13 @@ export function Manage() {
     if (replace && !confirm("Ghi đè dữ liệu tương ứng bằng bản đã chọn?"))
       return;
     if (d.exam) throw Error("Hãy hoàn tất bài thi trước khi nhập.");
-    await checkpoint();
-    update((_, st) => install(st, pack, replace), true);
-    await save();
+    const input = pack.data ? structuredClone(pack.data) : undefined;
+    if (input && !replace)
+      for (const { group, k, key } of collisions)
+        if (keep[key]) delete input[group][k];
+    await checkpoint("Trước khi nạp gói");
+    update((_, st) => install(st, { ...pack, data: input }, replace), true);
+    await ensureSaved();
     if (document.body.classList.contains("save-error"))
       throw Error("Không lưu được. Hãy kiểm tra bộ nhớ.");
     preview(undefined);
@@ -260,6 +324,15 @@ export function Manage() {
       !filter ||
       [l.id, l.course, l.course + " / " + l.chapter].includes(filter),
   );
+  const collisions = pack?.data ? conflicts(d, pack.data) : [];
+  async function restore(id?: number) {
+    const old = await snapshot(id);
+    if (!old) throw Error("Chưa có mốc khôi phục");
+    preview({ lessons: old.lessons, data: old.data });
+    choose({});
+    set(true);
+    window.scrollTo(0, 0);
+  }
   if (item)
     return (
       <main>
@@ -270,6 +343,12 @@ export function Manage() {
     <main>
       <div className="eyebrow">Thư viện cá nhân</div>
       <h1>Quản lý nội dung</h1>
+      {(!d.text.backup || d.text.backup < day(-7)) && s.lessons.length > 0 && (
+        <blockquote>
+          Đã đến lúc xuất Full Backup. Mốc trên máy cũng sẽ mất nếu xóa dữ liệu
+          trình duyệt.
+        </blockquote>
+      )}
       <p>
         Giáo trình và tiến độ nằm trong trình duyệt này. Chỉ nạp gói tin cậy.
         Hãy lưu một bản ZIP bên ngoài trước khi xóa dữ liệu hoặc đổi máy.
@@ -290,12 +369,13 @@ export function Manage() {
                 run(async () => {
                   const pack = await unpack(f, pass, s.lessons);
                   set(false);
+                  choose({});
                   preview(pack);
                 });
             }}
           />
         </label>
-        <button onClick={() => edit(newLesson)}>
+        <button disabled={!!d.exam} onClick={() => edit(newLesson)}>
           <PenLine />
           Soạn bài
         </button>
@@ -316,6 +396,57 @@ export function Manage() {
       {pack && (
         <div className="panel">
           <h3>Xem trước dữ liệu</h3>
+          <p className={pack.verified ? "ok" : "muted"}>
+            {pack.verified
+              ? "Đã kiểm tra SHA-256 và cấu trúc dữ liệu."
+              : "Đã kiểm tra cấu trúc. Gói này không có mã đối chiếu SHA-256."}
+          </p>
+          {pack.lessons?.some((a) => s.lessons.some((l) => a.id === l.id)) && (
+            <p>
+              Giữ ghi chú và lịch sử. Bài tập đổi đề hoặc kiểm thử cần nộp lại.
+              Quiz thay đổi sẽ cần thi lại.
+            </p>
+          )}
+          {!replace && collisions.length > 0 && (
+            <section>
+              <h3>{collisions.length} mục khác với dữ liệu trên máy</h3>
+              <div className="bar">
+                <button
+                  onClick={() =>
+                    choose(
+                      Object.fromEntries(collisions.map((c) => [c.key, true])),
+                    )
+                  }
+                >
+                  Giữ tất cả trên máy
+                </button>
+                <button onClick={() => choose({})}>Dùng tất cả từ ZIP</button>
+              </div>
+              {collisions.map((c) => (
+                <details key={c.key}>
+                  <summary>
+                    {c.k} · {keep[c.key] ? "Giữ trên máy" : "Dùng bản nhập"}
+                  </summary>
+                  <div className="pair">
+                    {[c.local, c.incoming].map((v, i) => (
+                      <label key={i}>
+                        <input
+                          type="radio"
+                          name={c.key}
+                          checked={i === 0 ? !!keep[c.key] : !keep[c.key]}
+                          onChange={() => choose({ ...keep, [c.key]: i === 0 })}
+                        />
+                        {i ? " Bản nhập" : " Trên máy"}
+                        <pre className="comparison">
+                          {typeof v === "string" ? v : JSON.stringify(v)}
+                        </pre>
+                      </label>
+                    ))}
+                  </div>
+                </details>
+              ))}
+            </section>
+          )}
           {pack.supplement && (
             <p>Gói bổ sung · Nối thêm nội dung vào bài đã nạp.</p>
           )}
@@ -367,7 +498,11 @@ export function Manage() {
             ghi chú trong tệp khi trùng khóa.
           </p>
           <div className="bar">
-            <button className="primary" onClick={() => run(apply)}>
+            <button
+              disabled={busy}
+              className="primary"
+              onClick={() => run(apply)}
+            >
               Xác nhận nạp
             </button>
             <button onClick={() => preview(undefined)}>Hủy</button>
@@ -402,12 +537,16 @@ export function Manage() {
           >
             <ArrowDown />
           </button>
-          <button onClick={() => edit(l)}>Sửa</button>
+          <button disabled={!!d.exam} onClick={() => edit(l)}>
+            Sửa
+          </button>
           <button
             onClick={() =>
               run(async () => {
                 if (confirm("Xóa bài và giữ lại lịch sử theo mã bài?")) {
-                  await checkpoint();
+                  if (d.exam)
+                    throw Error("Hãy hoàn tất bài thi trước khi xóa.");
+                  await checkpoint("Trước khi xóa bài");
                   update((_, st) => {
                     st.previous = st.lessons;
                     st.lessons = st.lessons.filter((a) => a.id !== l.id);
@@ -422,9 +561,14 @@ export function Manage() {
       ))}
       {!!s.previous.length && (
         <button
+          disabled={!!d.exam}
           onClick={() =>
-            update((_, st) => {
-              [st.lessons, st.previous] = [st.previous, st.lessons];
+            run(async () => {
+              await checkpoint("Trước khi đổi giáo trình");
+              update((_, st) => {
+                [st.lessons, st.previous] = [st.previous, st.lessons];
+                syncRubrics(st.lessons, st.data);
+              }, true);
             })
           }
         >
@@ -476,17 +620,34 @@ export function Manage() {
         </button>
       </div>
       <hr />
+      <h3>Mốc khôi phục trên máy · {saved.length}/5</h3>
+      <p>
+        Giữ 5 mốc gần nhất trong trình duyệt. Hãy xuất ZIP riêng để phòng trường
+        hợp xóa dữ liệu web.
+      </p>
       <button
+        disabled={busy}
         onClick={() =>
           run(async () => {
-            let old = await snapshot();
-            if (!old) throw Error("Chưa có mốc khôi phục");
-            preview(old);
-            set(true);
-            window.scrollTo(0, 0);
+            await checkpoint("Mốc thủ công");
+            toast("Đã lưu mốc");
           })
         }
       >
+        Tạo mốc khôi phục
+      </button>
+      {saved.map((v) => (
+        <button
+          key={v.id}
+          className="listitem"
+          onClick={() => run(() => restore(v.id))}
+        >
+          {date(v.id)} · {v.label}
+          <span className="right">Xem lại →</span>
+        </button>
+      ))}
+      <hr />
+      <button onClick={() => run(() => restore(saved[0]?.id))}>
         Xem bản trước lần nhập / xóa
       </button>{" "}
       <button
@@ -495,9 +656,10 @@ export function Manage() {
             if (
               confirm("Xóa tiến độ, code và ghi chú? Giáo trình vẫn được giữ.")
             ) {
-              await checkpoint();
+              await checkpoint("Trước khi đặt lại tiến độ");
               update((_, st) => {
                 st.data = fresh().data;
+                syncRubrics(st.lessons, st.data);
               });
             }
           })
