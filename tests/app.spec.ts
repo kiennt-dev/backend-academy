@@ -147,9 +147,32 @@ test("offline Python, input, function trace and grading", async ({
   await p.waitForFunction(() => !!navigator.serviceWorker.controller, null, {
     timeout: 20000,
   });
-  await p.waitForTimeout(1000);
+  const failures: string[] = [];
+  p.on("requestfailed", (req) => failures.push(req.url()));
+  await p.waitForFunction(async () => {
+    const stores = await indexedDB.databases();
+    const name = stores.find((db) =>
+      db.name?.startsWith("backend-academy:"),
+    )?.name;
+    if (!name) return false;
+    return new Promise<boolean>((resolve) => {
+      const db = indexedDB.open(name);
+      db.onsuccess = () => {
+        const req = db.result
+          .transaction("state")
+          .objectStore("state")
+          .get("current");
+        req.onsuccess = () => {
+          db.result.close();
+          resolve(req.result?.lessons?.length === 1);
+        };
+      };
+    });
+  });
   await context.setOffline(true);
   await p.reload();
+  await expect(p.locator("article")).toBeVisible();
+  expect(failures).toEqual([]);
   await p.locator(".lab summary").first().click();
   await p.locator(".lab textarea").first().fill("37");
   await p
