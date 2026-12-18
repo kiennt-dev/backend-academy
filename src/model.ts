@@ -9,7 +9,24 @@ const test = z.object({
   args: z
     .array(z.union([z.number(), z.boolean(), z.string(), z.null()]))
     .default([]),
-  expected: z.union([z.string(), z.number(), z.boolean(), z.null()]),
+  expected: z.union([
+    z.string(),
+    z.number(),
+    z.boolean(),
+    z.null(),
+    z.object({
+      calls: z
+        .array(
+          z.object({
+            inputs: z.string().max(4096),
+            output: txt.max(4096),
+            rules: z.string().default(""),
+          }),
+        )
+        .min(1)
+        .max(20),
+    }),
+  ]),
   stdout: z.string().optional(),
   stdin: z.string().default(""),
   substitute: z.tuple([z.number(), z.number()]).optional(),

@@ -50,6 +50,35 @@ def trace(frame,event,arg):
         f=f.f_back
     frames.append(dict(line=frame.f_lineno,event=event,stack=stack,values=values,result=repr(arg)[:90] if event=='return' else ''))
     return trace
+def verify_calls(fn,cases):
+    import ast,copy
+    def equal(x,y):
+        if type(x)!=type(y) or x!=y:return False
+        if isinstance(y,(tuple,list)):return all(equal(a,b) for a,b in zip(x,y))
+        if isinstance(y,dict):return all(equal(x[k],v) for k,v in y.items())
+        return True
+    for spec in cases:
+        flags=spec['rules'].split()
+        args=ast.literal_eval('['+spec['inputs']+']')
+        if 'alias' in flags:args[1]=args[0]
+        before=copy.deepcopy(args)
+        got=fn(*args)
+        want=ast.literal_eval(spec['output'])
+        assert equal(got,want),f'Nhận {got!r}, cần {want!r}. Kiểm tra cả kiểu dữ liệu.'
+        if 'keep' in flags:assert equal(args,before),'Không được sửa đầu vào.'
+        if 'new' in flags:assert got is not args[0],'Cần tạo đối tượng mới.'
+        if 'same' in flags:assert got is args[0],'Cần trả đúng đối tượng ban đầu.'
+        if 'second' in flags:assert got is args[1],'Cần giữ đối tượng thứ hai.'
+        if 'shallow' in flags:assert all(a is b for a,b in zip(got,args[0])),'Cần giữ các dòng cũ.'
+        if 'deep' in flags and got is not None:assert all(a is not b for a in args[0] for b in got),'Còn dùng chung dòng.'
+        if 'rows' in flags:assert len(set(map(id,got)))==len(got),'Các dòng phải độc lập.'
+        if 'snapshot' in flags and got is not None:
+            ids=[id(v) for group in [args[0],*got] for v in [group,*group]]
+            assert len(ids)==len(set(ids)),'Bản lưu, dữ liệu gốc và bản mới còn dùng chung đối tượng.'
+        if 'popkey' in flags:
+            before[0].pop(before[1],None)
+            assert equal(args,before),'Phải xóa đúng khóa yêu cầu và giữ nguyên các khóa khác.'
+    return got
 def run(t=None):
     buf=Output()
     env={'__name__':'__main__'}
@@ -109,7 +138,10 @@ def run(t=None):
                         helper=task['helper']
                         if not callable(env.get(helper)) or helper not in fn.__code__.co_names:
                             raise AssertionError('Cần gọi '+helper+' bên trong '+task['fn'])
-                    value=fn(*t['args'])
+                    if isinstance(expected,dict):
+                        value=verify_calls(fn,expected['calls'])
+                        expected=value
+                    else:value=fn(*t['args'])
                 result.update(actual=repr(value)[:240],ok=type(value)==type(expected) and value==expected)
                 if not result['ok']:
                     if value is None and expected is not None: result['error']='Hàm trả None. Kiểm tra nhánh thiếu return hoặc nhầm print với return.'

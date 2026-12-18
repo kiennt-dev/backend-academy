@@ -102,3 +102,7 @@ Mặc định bộ chấm bỏ khoảng trắng thừa và không phân biệt h
 - Ca Python có thể dùng `substitute` là cặp số gốc và số thay thế để thử một dữ kiện khác trong mã nguồn. Dùng `comment` khi yêu cầu một dòng chú thích riêng. Thử cả lời giải đúng và cách in cứng kết quả.
 - Đặt `demo` bằng `"split"` trong một mục đọc để nhúng mô phỏng chia đều và phát phần dư.
 - Kiểm tra bằng phiên bản 1.1.0 trở lên, cả khi nạp mới và ghép với nội dung cũ. Mở đề và kiểm tra thao tác hết giờ, nộp mã, chấm điểm và xuất lại Full Backup.
+
+## Bản 1.1.1
+
+Với bài có fn, expected có thể là đối tượng chứa calls. Mỗi mục có inputs là chuỗi đối số Python phân cách bằng dấu phẩy và output là giá trị Python dạng chữ. Các giá trị được đọc bằng ast.literal_eval. Các lời gọi cùng ca dùng chung hàm để phát hiện trạng thái bị giữ ngoài ý muốn. Trường rules nhận các từ cách nhau bằng dấu cách. Dùng keep để giữ nguyên dữ liệu đầu vào, same hoặc new để kiểm tra danh tính, rows để kiểm tra các hàng độc lập, deep hoặc shallow để kiểm tra quan hệ giữa các hàng của bản sao và dữ liệu gốc. Đặt pure nếu hàm không được in.

@@ -52,7 +52,7 @@ function Preferences() {
   const d = useDB().data;
   return (
     <main>
-      <div className="eyebrow">Backend Academy / v1.1.0</div>
+      <div className="eyebrow">Backend Academy / v1.1.1</div>
       <h1>Cài đặt</h1>
       <h3>Trình bày</h3>
       <div className="bar">

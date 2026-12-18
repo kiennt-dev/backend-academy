@@ -1,6 +1,6 @@
 # backend-academy
 
-[Mở Backend Academy 1.1.0](https://kiennt-dev.github.io/backend-academy/)
+[Mở Backend Academy 1.1.1](https://kiennt-dev.github.io/backend-academy/)
 
 ## Cập nhật lên 1.1.0
 

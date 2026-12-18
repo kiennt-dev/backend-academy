@@ -657,3 +657,36 @@ test("worksheet, chapter paper and alternate Python test inputs", async ({
   await p.getByText("Hoàn tất", { exact: true }).click();
   await expect(p.locator(".assessment h2")).toContainText("100%");
 });
+
+test("nested Python values, identity and repeated calls", async ({
+  page: p,
+}) => {
+  const task = {
+    ...fixture.tasks[0],
+    pure: true,
+    tests: [
+      {
+        expected: {
+          calls: ["A", "B"].map((x) => ({
+            inputs: "[('" + x + "', 2)]",
+            output: "{'" + x + "': 2}",
+            rules: "keep",
+          })),
+        },
+      },
+    ],
+  };
+  await load(p, pack([{ ...fixture, tasks: [task] }]));
+  await p.goto("/#tap/T-1");
+  for (const [body, ok] of [
+    ["v = dict(a)\n    a.clear()\n    return v", false],
+    ["return {'A':2}", false],
+    ["return dict(a)", true],
+  ] as const) {
+    await p.locator(".cm-content").fill("def f(a):\n    " + body);
+    await p.getByText("Nộp bài", { exact: true }).click();
+    await expect(p.locator(".output")).toContainText(
+      ok ? "Đạt 1 / 1" : "Đạt 0 / 1",
+    );
+  }
+});

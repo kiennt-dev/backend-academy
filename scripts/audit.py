@@ -12,7 +12,10 @@ def execute(code,stdin,task=None,t=None):
                 if isinstance(node,ast.Constant) and type(node.value) in (int,float) and node.value==before:node.value=after
             code=ast.unparse(tree)
         fn.write_text(code,encoding='utf8')
-        if task and task.get('fn'):
+        if task and task.get('fn') and isinstance(t['expected'],dict):
+            helpers=pathlib.Path(__file__).resolve().parents[1].joinpath('public/runner.js').read_text().split('def verify_calls(')[1].split('def run(t=None):')[0]
+            fn.write_text(code+'\ndef verify_calls('+helpers+'\nverify_calls('+task['fn']+','+repr(t['expected']['calls'])+')',encoding='utf8')
+        elif task and task.get('fn'):
             fn.write_text(code+'\n__out='+task['fn']+'(*'+repr(t['args'])+')\n'+'assert __out == '+repr(t['expected'])+' and type(__out) is type('+repr(t['expected'])+')\n',encoding='utf8')
         result=subprocess.run([sys.executable,'-I','-X','utf8',str(fn)],cwd=temp,input=stdin,capture_output=True,encoding='utf8',timeout=6)
         return result.stdout.rstrip('\n'),result.stderr.strip().splitlines()[-1] if result.stderr else ''

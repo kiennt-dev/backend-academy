@@ -460,12 +460,7 @@ export function Lab({
                     </strong>
                     <code>
                       {task.fn
-                        ? task.fn +
-                          "(" +
-                          task.tests[i].args
-                            .map((x) => JSON.stringify(x))
-                            .join(", ") +
-                          ")"
+                        ? task.fn + "(" + formatInputs(task.tests[i]) + ")"
                         : "Đầu ra"}
                       {task.tests[i].substitute &&
                         " · Thay " + task.tests[i].substitute!.join(" → ")}
@@ -473,8 +468,7 @@ export function Lab({
                         " · input " + JSON.stringify(task.tests[i].stdin)}
                     </code>
                     <span>
-                      Cần {JSON.stringify(r.goal ?? task.tests[i].expected)} ·
-                      Nhận{" "}
+                      Cần {formatGoal(r.goal ?? task.tests[i].expected)} · Nhận{" "}
                       {guess ? JSON.stringify(r.actual) : (r.actual ?? "—")}
                     </span>
                   </div>
@@ -653,4 +647,21 @@ export function Playground() {
       </p>
     </main>
   );
+}
+
+function formatInputs(t: Task["tests"][number]) {
+  const v = t.expected;
+  return v && typeof v === "object"
+    ? v.calls
+        .map(
+          (c) =>
+            c.inputs + (c.rules.includes("alias") ? " · cùng đối tượng" : ""),
+        )
+        .join(") rồi (")
+    : t.args.map((x) => JSON.stringify(x)).join(", ");
+}
+function formatGoal(v: unknown) {
+  if (v && typeof v === "object" && "calls" in v && Array.isArray(v.calls))
+    return v.calls.map((c) => c.output).join(" rồi ");
+  return JSON.stringify(v);
 }
